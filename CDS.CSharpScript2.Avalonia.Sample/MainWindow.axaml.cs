@@ -2,48 +2,101 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Styling;
-using Avalonia.Threading;
 using CDS.CSharpScript2.Editors;
-using CDS.CSharpScript2.Output;
 using Microsoft.CodeAnalysis;
 
 namespace CDS.CSharpScript2.Avalonia.Sample;
 
+/// <summary>
+/// A small script-editing window. Start with the constructor: it is all the editor needs.
+/// </summary>
 public partial class MainWindow : Window
 {
-    private const string InitialScript =
-        """
-        // Press F5 (or Script → Run) to run this script.
-        var squares = Enumerable.Range(1, 5).Select(i => i * i).ToList();
-        Console.WriteLine($"Squares: {string.Join(", ", squares)}");
-
-        // The script's final expression is its result.
-        squares.Sum()
-
-        """;
-
-    private bool _isRunning;
+    private readonly ScriptGlobals _globals = new();
+    private readonly ScriptRunner _runner;
 
     public MainWindow()
     {
         InitializeComponent();
 
-        // Default references only System.Console; add LINQ so the sample script resolves.
-        // The non-generic overload is required because Enumerable is a static type.
+        SetUpEditor();
+        SetUpDocsPanel();
+
+        _runner = new ScriptRunner(ScriptEditor, AppendOutput);
+
+        ExamplesBox.ItemsSource = ExampleScript.All;
+        ExamplesBox.SelectedIndex = 0;
+    }
+
+    // ── Setting up the controls ──────────────────────────────────────────────
+
+    private void SetUpEditor()
+    {
+        // The environment decides what scripts can use. Default gives them only the basics
+        // (the System namespace and Console), so add LINQ, and our own ScriptGlobals.
+        // Setting it switches on completion, error checking and the rest.
         ScriptEditor.Environment = ScriptEnvironment.Default
             .WithAdditionalNamespaceName("System.Linq")
-            .WithAdditionalReferenceForType(typeof(Enumerable));
-        ScriptEditor.Script = InitialScript;
+            .WithAdditionalReferenceForType(typeof(Enumerable))
+            .WithGlobalType<ScriptGlobals>();
+
+        // Raised shortly after the user stops typing.
         ScriptEditor.DiagnosticsUpdated += OnDiagnosticsUpdated;
 
-        // The docs panel never shows or hides itself; where it lives and when it is visible is
-        // the host's choice. This sample keeps it in a fixed right-hand column, hidden until F1.
+        // The editor holds compiler resources, so release them with the window.
+        Closed += (_, _) => ScriptEditor.Dispose();
+    }
+
+    private void SetUpDocsPanel()
+    {
+        // F1 in the editor asks for the panel. It never shows or hides itself: that is up to the
+        // app, so it can live in a column (as here), a tab or a separate window.
         DocsPanel.Editor = ScriptEditor;
         DocsPanel.ShowRequested += (_, _) => DocsPanel.IsVisible = true;
         DocsPanel.CloseRequested += (_, _) => DocsPanel.IsVisible = false;
-
-        Closed += (_, _) => ScriptEditor.Dispose();
     }
+
+    // ── Running the script ───────────────────────────────────────────────────
+
+    private async void OnRunClick(object? sender, RoutedEventArgs e)
+    {
+        // The menu item and its F5 shortcut are disabled too, so a script cannot be run twice at once.
+        RunButton.IsEnabled = RunMenuItem.IsEnabled = false;
+        OutputBox.Text = string.Empty;
+        BottomTabs.SelectedItem = OutputTab;
+
+        try
+        {
+            _globals.Message = null;
+
+            if (await _runner.RunAsync(_globals))
+            {
+                // Read back what the script left in the globals object.
+                if (_globals.Message is { } message)
+                {
+                    AppendOutput($"Message from the script: {message}\n");
+                }
+
+                AppendOutput("Finished.\n");
+            }
+        }
+        catch (Exception ex)
+        {
+            AppendOutput($"Error: {ex.Message}\n");
+        }
+        finally
+        {
+            RunButton.IsEnabled = RunMenuItem.IsEnabled = true;
+        }
+    }
+
+    private void AppendOutput(string text)
+    {
+        OutputBox.Text += text;
+        OutputBox.CaretIndex = OutputBox.Text.Length;
+    }
+
+    // ── Showing errors and warnings ──────────────────────────────────────────
 
     private void OnDiagnosticsUpdated(object? sender, DiagnosticsUpdatedEventArgs e)
     {
@@ -52,11 +105,10 @@ public partial class MainWindow : Window
             .OrderBy(d => d.Location.SourceSpan.Start)
             .ToList();
 
-        ProblemsList.ItemsSource = problems.Select(FormatDiagnostic).ToList();
-
         var errors = problems.Count(d => d.Severity == DiagnosticSeverity.Error);
         var warnings = problems.Count - errors;
 
+        ProblemsList.ItemsSource = problems.Select(FormatDiagnostic).ToList();
         ProblemsTab.Header = problems.Count == 0 ? "Problems" : $"Problems ({problems.Count})";
         StatusText.Text = problems.Count == 0
             ? "No problems"
@@ -65,102 +117,47 @@ public partial class MainWindow : Window
 
     private static string FormatDiagnostic(Diagnostic diagnostic)
     {
+        // Roslyn counts lines and columns from 0; people count from 1.
         var position = diagnostic.Location.GetLineSpan().StartLinePosition;
         var severity = diagnostic.Severity == DiagnosticSeverity.Error ? "error" : "warning";
         return $"({position.Line + 1},{position.Character + 1}) {severity} {diagnostic.Id}: {diagnostic.GetMessage()}";
     }
 
-    private async void OnRunClick(object? sender, RoutedEventArgs e)
+    // ── Toolbar and menus ────────────────────────────────────────────────────
+
+    private void OnExampleSelected(object? sender, SelectionChangedEventArgs e)
     {
-        if (_isRunning)
+        if (ExamplesBox.SelectedItem is ExampleScript example)
         {
-            return;
-        }
-
-        _isRunning = true;
-        OutputBox.Text = string.Empty;
-        BottomTabs.SelectedIndex = 0;
-
-        try
-        {
-            var compiled = await ScriptEditor.CompileAsync();
-
-            if (compiled.HasErrors)
-            {
-                AppendLine("Compilation failed:");
-                foreach (var message in compiled.CompilationOutput.Messages)
-                {
-                    AppendLine(message);
-                }
-
-                return;
-            }
-
-            // Script console output may be written from any thread; marshal it to the UI.
-            using var redirect = new ScriptConsoleRedirect(
-                text => Dispatcher.UIThread.Post(() => Append(text ?? string.Empty)));
-
-            var result = await compiled.RunAsync<object?>();
-
-            // Let any queued console output land before the result line.
-            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-
-            if (result is not null)
-            {
-                AppendLine($"Result: {result}");
-            }
-
-            AppendLine("Finished.");
-        }
-        catch (Exception ex)
-        {
-            AppendLine($"Error: {ex.Message}");
-        }
-        finally
-        {
-            _isRunning = false;
-        }
-    }
-
-    private void Append(string text)
-    {
-        OutputBox.Text += text;
-        OutputBox.CaretIndex = OutputBox.Text?.Length ?? 0;
-    }
-
-    private void AppendLine(string text)
-    {
-        Append(text + System.Environment.NewLine);
-    }
-
-    private void OnThemeSystemClick(object? sender, RoutedEventArgs e)
-    {
-        SetThemeVariant(ThemeVariant.Default);
-    }
-
-    private void OnThemeLightClick(object? sender, RoutedEventArgs e)
-    {
-        SetThemeVariant(ThemeVariant.Light);
-    }
-
-    private void OnThemeDarkClick(object? sender, RoutedEventArgs e)
-    {
-        SetThemeVariant(ThemeVariant.Dark);
-    }
-
-    // The editor follows the app's theme variant, so switching it here recolours both the
-    // window chrome and the script editor together.
-    private static void SetThemeVariant(ThemeVariant variant)
-    {
-        if (Application.Current is { } app)
-        {
-            app.RequestedThemeVariant = variant;
+            ScriptEditor.Script = example.Code;
         }
     }
 
     private void OnDocsClick(object? sender, RoutedEventArgs e)
     {
+        // The same as pressing F1 in the editor.
         ScriptEditor.RequestHelp();
+    }
+
+    private void OnThemeSystemClick(object? sender, RoutedEventArgs e)
+    {
+        SetTheme(ThemeVariant.Default);
+    }
+
+    private void OnThemeLightClick(object? sender, RoutedEventArgs e)
+    {
+        SetTheme(ThemeVariant.Light);
+    }
+
+    private void OnThemeDarkClick(object? sender, RoutedEventArgs e)
+    {
+        SetTheme(ThemeVariant.Dark);
+    }
+
+    private static void SetTheme(ThemeVariant variant)
+    {
+        // The editor and docs panel follow the app's theme, so there is nothing to set on them.
+        Application.Current!.RequestedThemeVariant = variant;
     }
 
     private void OnExitClick(object? sender, RoutedEventArgs e)

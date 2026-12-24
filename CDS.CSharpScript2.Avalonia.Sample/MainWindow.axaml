@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:CDS.CSharpScript2.Avalonia.Sample"
         xmlns:editor="using:CDS.CSharpScript2.AvaloniaEditor"
         x:Class="CDS.CSharpScript2.Avalonia.Sample.MainWindow"
         Title="CDS C# Script — Avalonia Sample"
@@ -10,7 +11,7 @@
         <MenuItem Header="E_xit" Click="OnExitClick" />
       </MenuItem>
       <MenuItem Header="_Script">
-        <MenuItem Header="_Run" InputGesture="F5" HotKey="F5" Click="OnRunClick" />
+        <MenuItem x:Name="RunMenuItem" Header="_Run" InputGesture="F5" HotKey="F5" Click="OnRunClick" />
       </MenuItem>
       <MenuItem Header="_View">
         <!-- Display-only gesture: the editor handles F1 itself; on a Mac F1 needs the fn key. -->
@@ -26,6 +27,13 @@
       </MenuItem>
     </Menu>
 
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="8,4,8,8">
+      <Button x:Name="RunButton" Content="▶ Run" Click="OnRunClick" ToolTip.Tip="Run the script (F5)" />
+      <TextBlock Text="Example:" VerticalAlignment="Center" Margin="8,0,0,0" />
+      <ComboBox x:Name="ExamplesBox" Width="200" SelectionChanged="OnExampleSelected"
+                DisplayMemberBinding="{Binding Title, DataType={x:Type local:ExampleScript}}" />
+    </StackPanel>
+
     <Border DockPanel.Dock="Bottom" Padding="8,3"
             BorderThickness="0,1,0,0" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
       <TextBlock x:Name="StatusText" Text="Analysing…" />
@@ -33,16 +41,18 @@
 
     <Grid ColumnDefinitions="*,Auto">
       <Grid Grid.Column="0" RowDefinitions="3*,Auto,*">
+        <!-- The script editor. MainWindow.axaml.cs gives it an Environment, which switches it on. -->
         <editor:AvaloniaScriptEditor x:Name="ScriptEditor" Grid.Row="0" />
 
         <GridSplitter Grid.Row="1" Height="5" ResizeDirection="Rows" />
 
         <TabControl x:Name="BottomTabs" Grid.Row="2" Padding="0">
-          <TabItem Header="Output" FontSize="14">
+          <TabItem x:Name="OutputTab" Header="Output" FontSize="14">
             <TextBox x:Name="OutputBox"
                      IsReadOnly="True"
                      AcceptsReturn="True"
                      TextWrapping="NoWrap"
+                     BorderThickness="0"
                      FontFamily="Cascadia Mono, Menlo, Consolas, monospace" />
           </TabItem>
           <TabItem x:Name="ProblemsTab" Header="Problems" FontSize="14">

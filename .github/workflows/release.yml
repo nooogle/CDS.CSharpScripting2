@@ -44,11 +44,18 @@ jobs:
         # headless suite — not (yet) wired into unattended CI.
         run: dotnet test UnitTests/UnitTests.csproj --no-build --configuration Release --logger "trx;LogFileName=test-results.trx" --results-directory ./TestResults
 
+      - name: Test (Avalonia editor UI)
+        # Headless, so it needs no display. See ci.yml.
+        run: dotnet test CDS.CSharpScript2.Avalonia.UITests/CDS.CSharpScript2.Avalonia.UITests.csproj --no-build --configuration Release --blame-hang-timeout 5m --logger "trx;LogFileName=avalonia-ui-test-results.trx" --results-directory ./TestResults
+
       - name: Pack CDS.CSharpScript2
         run: dotnet pack CDS.CSharpScript2/CDS.CSharpScript2.csproj --no-build --configuration Release --output ./artifacts
 
       - name: Pack CDS.CSharpScript2.ScintillaEditor
         run: dotnet pack CDS.CSharpScript2.ScintillaEditor/CDS.CSharpScript2.ScintillaEditor.csproj --no-build --configuration Release --output ./artifacts
+
+      - name: Pack CDS.CSharpScript2.AvaloniaEditor
+        run: dotnet pack CDS.CSharpScript2.AvaloniaEditor/CDS.CSharpScript2.AvaloniaEditor.csproj --no-build --configuration Release --output ./artifacts
 
       - name: Generate SBOMs
         run: |
@@ -59,9 +66,11 @@ jobs:
           # told otherwise — pull the real version back out of the .nupkg filename.
           $csVersion = (Get-ChildItem -Path ./artifacts -Filter "*.nupkg" | Where-Object { $_.BaseName -match '^CDS\.CSharpScript2\.\d' } | Select-Object -First 1).BaseName.Substring('CDS.CSharpScript2.'.Length)
           $scintillaVersion = (Get-ChildItem -Path ./artifacts -Filter "*.nupkg" | Where-Object { $_.BaseName -match '^CDS\.CSharpScript2\.ScintillaEditor\.\d' } | Select-Object -First 1).BaseName.Substring('CDS.CSharpScript2.ScintillaEditor.'.Length)
+          $avaloniaVersion = (Get-ChildItem -Path ./artifacts -Filter "*.nupkg" | Where-Object { $_.BaseName -match '^CDS\.CSharpScript2\.AvaloniaEditor\.\d' } | Select-Object -First 1).BaseName.Substring('CDS.CSharpScript2.AvaloniaEditor.'.Length)
 
           dotnet-CycloneDX CDS.CSharpScript2/CDS.CSharpScript2.csproj -o ./artifacts -F json -fn bom-CDS.CSharpScript2.json -sv $csVersion
           dotnet-CycloneDX CDS.CSharpScript2.ScintillaEditor/CDS.CSharpScript2.ScintillaEditor.csproj -o ./artifacts -F json -fn bom-CDS.CSharpScript2.ScintillaEditor.json -sv $scintillaVersion
+          dotnet-CycloneDX CDS.CSharpScript2.AvaloniaEditor/CDS.CSharpScript2.AvaloniaEditor.csproj -o ./artifacts -F json -fn bom-CDS.CSharpScript2.AvaloniaEditor.json -sv $avaloniaVersion
 
       # actions/attest-build-provenance and actions/attest-sbom are both now thin wrappers over
       # actions/attest (which auto-detects provenance vs. SBOM mode from whether sbom-path is
@@ -75,7 +84,8 @@ jobs:
       - name: Attest SBOM — CDS.CSharpScript2
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: ./artifacts/CDS.CSharpScript2.*.nupkg
+          # [0-9] so this matches only the core package, not the editors, whose names start the same.
+          subject-path: ./artifacts/CDS.CSharpScript2.[0-9]*.nupkg
           sbom-path: ./artifacts/bom-CDS.CSharpScript2.json
 
       - name: Attest SBOM — CDS.CSharpScript2.ScintillaEditor
@@ -83,6 +93,12 @@ jobs:
         with:
           subject-path: ./artifacts/CDS.CSharpScript2.ScintillaEditor.*.nupkg
           sbom-path: ./artifacts/bom-CDS.CSharpScript2.ScintillaEditor.json
+
+      - name: Attest SBOM — CDS.CSharpScript2.AvaloniaEditor
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ./artifacts/CDS.CSharpScript2.AvaloniaEditor.*.nupkg
+          sbom-path: ./artifacts/bom-CDS.CSharpScript2.AvaloniaEditor.json
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4

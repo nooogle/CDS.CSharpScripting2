@@ -22,6 +22,7 @@ namespace CDS.CSharpScript2.Editors;
 public class EditorManager : IDisposable, Documentation.IDocPageSource
 {
     private ScriptContext? _context;
+    private Task<ScriptContext>? _contextCreation;
     private ExecutableScript? _cachedExecutableScript;
     private readonly ScriptEnvironment _environment;
 
@@ -340,9 +341,36 @@ public class EditorManager : IDisposable, Documentation.IDocPageSource
         _context = null;
     }
 
+    /// <summary>
+    /// Builds the workspace on first use.
+    /// </summary>
+    /// <remarks>
+    /// Calls that overlap during start-up share one build. If each built its own, a later one
+    /// would replace the context an earlier call had already put the script into, losing it.
+    /// The build therefore ignores <paramref name="cancellationToken"/>, which belongs to only one
+    /// of the callers; a cancelled caller throws once the build is done.
+    /// </remarks>
     private async Task EnsureContext(CancellationToken cancellationToken)
     {
-        _context ??= await ScriptContext.CreateAsync(_environment, cancellationToken).ConfigureAwait(false);
+        if (_context is not null)
+        {
+            return;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var creation = _contextCreation;
+        if (creation is null || creation.IsFaulted)
+        {
+            creation = ScriptContext.CreateAsync(_environment, CancellationToken.None);
+            _contextCreation = creation;
+        }
+
+        var created = await creation.ConfigureAwait(false);
+
+        // Sharers resume on pool threads, possibly together, so only the first may assign.
+        Interlocked.CompareExchange(ref _context, created, null);
+        cancellationToken.ThrowIfCancellationRequested();
     }
 
     /// <summary>
