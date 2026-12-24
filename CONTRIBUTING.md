@@ -8,6 +8,16 @@ dotnet build --configuration Release
 dotnet test UnitTests/UnitTests.csproj --configuration Release
 ```
 
+The full solution includes WinForms and .NET Framework projects, so it needs Windows. The core
+engine and the Avalonia editor can be worked on from Windows, macOS or Linux:
+
+```shell
+dotnet run --project CDS.CSharpScript2.Avalonia.Sample
+dotnet test CDS.CSharpScript2.Avalonia.UITests
+```
+
+The Avalonia tests drive the real sample window without needing a display.
+
 CI runs the same steps on every push/PR via `.github/workflows/ci.yml`.
 
 ## Coding conventions

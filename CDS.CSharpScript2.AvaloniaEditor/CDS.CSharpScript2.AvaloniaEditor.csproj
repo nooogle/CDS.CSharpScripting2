@@ -9,9 +9,27 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
 
-    <!-- Not packed until the control does real script editing. -->
-    <IsPackable>false</IsPackable>
+    <!-- Package -->
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <Title>CDS C# Scripting: Avalonia Editor</Title>
+    <Description>Cross-platform C# script editor control for Avalonia apps on Windows, macOS and Linux. Provides syntax highlighting, code completion, call tips, hover info, live error squiggles and an F1 documentation panel — all powered by Roslyn. Compile and run the script from your app in a few lines.</Description>
+    <PackageIcon>script.png</PackageIcon>
+    <PackageReadmeFile>readme.md</PackageReadmeFile>
+    <PackageTags>avalonia;avaloniaui;roslyn;csharp;scripting;editor;intellisense;code-completion;cross-platform</PackageTags>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="readme.md">
+      <Pack>True</Pack>
+      <PackagePath>\</PackagePath>
+    </None>
+    <None Include="script.png">
+      <Pack>True</Pack>
+      <PackagePath>\</PackagePath>
+    </None>
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.2.2" />

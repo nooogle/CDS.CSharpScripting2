@@ -231,8 +231,12 @@ public partial class AvaloniaScriptEditor
         try
         {
             // Keep the Roslyn document current without paying for a full diagnostics pass.
-            _managerDocumentVersion = documentVersion;
-            await manager.UpdateScriptDocumentAsync(script, cancellationToken);
+            await EnsureManagerDocumentCurrentAsync(cancellationToken);
+
+            if (cancellationToken.IsCancellationRequested || !IsCurrent(documentVersion, stateVersion))
+            {
+                return;
+            }
 
             var completions = (await manager.GetAutoCompletions(caret, cancellationToken)).ToList();
 

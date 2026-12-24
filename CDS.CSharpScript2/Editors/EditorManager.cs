@@ -22,7 +22,18 @@ namespace CDS.CSharpScript2.Editors;
 public class EditorManager : IDisposable, Documentation.IDocPageSource
 {
     private ScriptContext? _context;
+    private Task<ScriptContext>? _contextCreation;
     private ExecutableScript? _cachedExecutableScript;
+    private bool _disposed;
+
+    // Guards the fields above: requests resume on pool threads, possibly together.
+    private readonly object _sync = new();
+
+    // Requests that set the script are numbered as they arrive, so that one overtaken while the
+    // workspace was being built cannot put back older text.
+    private int _lastScriptRequest;
+    private int _appliedScriptRequest;
+
     private readonly ScriptEnvironment _environment;
 
     private ImmutableArray<Diagnostic> _lastDiagnostics = [];
@@ -72,10 +83,9 @@ public class EditorManager : IDisposable, Documentation.IDocPageSource
     /// </remarks>
     public async Task ApplyScript(string script, CancellationToken cancellationToken)
     {
+        var request = Interlocked.Increment(ref _lastScriptRequest);
         await EnsureContext(cancellationToken).ConfigureAwait(false);
-
-        _context = _context!.ApplyScript(script);
-        _cachedExecutableScript = null;
+        SetScript(script, request);
 
         var result = await RunAnalysisAsync(
             async analyser => (
@@ -95,12 +105,31 @@ public class EditorManager : IDisposable, Documentation.IDocPageSource
     /// </summary>
     public async Task<ExecutableScript> CompileAsync(CancellationToken cancellationToken = default)
     {
-        if (_cachedExecutableScript != null)
-            return _cachedExecutableScript;
-
         await EnsureContext(cancellationToken).ConfigureAwait(false);
-        _cachedExecutableScript = await new ScriptExecutor(_context!).CompileAsync(cancellationToken).ConfigureAwait(false);
-        return _cachedExecutableScript;
+
+        ScriptContext context;
+        lock (_sync)
+        {
+            if (_cachedExecutableScript is not null)
+            {
+                return _cachedExecutableScript;
+            }
+
+            context = GetContext();
+        }
+
+        var compiled = await new ScriptExecutor(context).CompileAsync(cancellationToken).ConfigureAwait(false);
+
+        lock (_sync)
+        {
+            // The script may have changed while this compiled; if so it is not the current result.
+            if (ReferenceEquals(_context, context))
+            {
+                _cachedExecutableScript = compiled;
+            }
+        }
+
+        return compiled;
     }
 
     /// <summary>
@@ -120,9 +149,9 @@ public class EditorManager : IDisposable, Documentation.IDocPageSource
     /// <param name="cancellationToken">A token that abandons the initial workspace build.</param>
     public async Task UpdateScriptDocumentAsync(string script, CancellationToken cancellationToken)
     {
+        var request = Interlocked.Increment(ref _lastScriptRequest);
         await EnsureContext(cancellationToken).ConfigureAwait(false);
-        _context = _context!.ApplyScript(script);
-        _cachedExecutableScript = null;
+        SetScript(script, request);
     }
 
     /// <summary>Returns code completion suggestions at the given cursor position.</summary>
@@ -307,10 +336,9 @@ public class EditorManager : IDisposable, Documentation.IDocPageSource
         string script,
         CancellationToken cancellationToken)
     {
+        var request = Interlocked.Increment(ref _lastScriptRequest);
         await EnsureContext(cancellationToken).ConfigureAwait(false);
-
-        _context = _context!.ApplyScript(script);
-        _cachedExecutableScript = null;
+        SetScript(script, request);
 
         return await RunAnalysisAsync(
             async analyser => new SyntacticPassResult(
@@ -336,13 +364,108 @@ public class EditorManager : IDisposable, Documentation.IDocPageSource
     /// <inheritdoc/>
     public void Dispose()
     {
-        _context?.Dispose();
-        _context = null;
+        Task<ScriptContext>? creation;
+
+        lock (_sync)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            creation = _contextCreation;
+            _contextCreation = null;
+            _context = null;
+            _cachedExecutableScript = null;
+        }
+
+        // Only the context that was created owns the workspace; the ones made from it by applying
+        // a script do not. It may still be being built, in which case this runs when it is ready.
+        creation?.ContinueWith(
+            completed => completed.Result.Dispose(),
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
+    /// <summary>
+    /// Builds the workspace on first use.
+    /// </summary>
+    /// <remarks>
+    /// Calls that overlap during start-up share one build. If each built its own, a later one
+    /// would replace the context an earlier call had already put the script into, losing it.
+    /// The build therefore ignores <paramref name="cancellationToken"/>, which belongs to only one
+    /// of the callers; a cancelled caller throws once the build is done.
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">The manager has been disposed.</exception>
     private async Task EnsureContext(CancellationToken cancellationToken)
     {
-        _context ??= await ScriptContext.CreateAsync(_environment, cancellationToken).ConfigureAwait(false);
+        Task<ScriptContext> creation;
+
+        lock (_sync)
+        {
+            ThrowIfDisposed();
+
+            if (_context is not null)
+            {
+                return;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (_contextCreation is null || _contextCreation.IsFaulted)
+            {
+                _contextCreation = ScriptContext.CreateAsync(_environment, CancellationToken.None);
+            }
+
+            creation = _contextCreation;
+        }
+
+        var created = await creation.ConfigureAwait(false);
+
+        lock (_sync)
+        {
+            ThrowIfDisposed();
+            _context ??= created;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    /// <summary>
+    /// Makes <paramref name="script"/> the current text, unless a later request already has.
+    /// </summary>
+    private void SetScript(string script, int request)
+    {
+        lock (_sync)
+        {
+            if (request < _appliedScriptRequest)
+            {
+                return;
+            }
+
+            _context = GetContext().ApplyScript(script);
+            _appliedScriptRequest = request;
+            _cachedExecutableScript = null;
+        }
+    }
+
+    private ScriptContext GetContext()
+    {
+        lock (_sync)
+        {
+            ThrowIfDisposed();
+            return _context!;
+        }
+    }
+
+    private void ThrowIfDisposed()
+    {
+        if (_disposed)
+        {
+            throw new ObjectDisposedException(nameof(EditorManager));
+        }
     }
 
     /// <summary>
@@ -362,7 +485,7 @@ public class EditorManager : IDisposable, Documentation.IDocPageSource
         Func<ScriptAnalyser, Task<T>> analysis,
         CancellationToken cancellationToken)
     {
-        var context = _context!;
+        var context = GetContext();
         return Task.Run(() => analysis(new ScriptAnalyser(context)), cancellationToken);
     }
 }

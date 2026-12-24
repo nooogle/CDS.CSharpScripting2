@@ -13,8 +13,9 @@ alongside its modern target, so a change to those projects (including the core e
 that only compiles on .NET 10 will break the build. The Avalonia projects are .NET 10 only
 and cross-platform (they build and run on macOS/Linux as well as Windows).
 
-Only `CDS.CSharpScript2` and `CDS.CSharpScript2.ScintillaEditor` are packed; everything
-else sets `IsPackable=false`.
+`CDS.CSharpScript2`, `CDS.CSharpScript2.ScintillaEditor` and `CDS.CSharpScript2.AvaloniaEditor`
+are packed; everything else sets `IsPackable=false`. A new package also needs pack, SBOM and
+attestation steps in `release.yml`.
 
 ## Architecture
 

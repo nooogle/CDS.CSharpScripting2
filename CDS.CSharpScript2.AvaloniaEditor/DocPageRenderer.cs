@@ -168,7 +168,8 @@ internal static class DocPageRenderer
             return CodeLink(overload.Label, overload.Target, palette);
         }
 
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        // Wraps, so a long signature stays readable in a narrow panel.
+        var row = new WrapPanel { ItemSpacing = 6 };
         row.Children.Add(new Border
         {
             Background = palette.CurrentBackground,
@@ -180,6 +181,7 @@ internal static class DocPageRenderer
                 FontFamily = palette.CodeFontFamily,
                 FontSize = CodeFontSize,
                 Foreground = palette.CurrentForeground,
+                TextWrapping = TextWrapping.Wrap,
             },
         });
 
@@ -274,6 +276,7 @@ internal static class DocPageRenderer
             FontFamily = palette.CodeFontFamily,
             FontSize = CodeFontSize,
             Foreground = palette.Link,
+            TextWrapping = TextWrapping.Wrap,
             HorizontalAlignment = HorizontalAlignment.Left,
         };
     }

@@ -54,7 +54,7 @@ double result = await executable.RunAsync<double>(new MyGlobals { X = 3, Y = 4 }
 ```csharp
 var env = ScriptEnvironment.Default
     .WithAdditionalNamespaceForType<System.Text.StringBuilder>()
-    .WithAdditionalReferenceForType<MathNet.Numerics.Constants>();
+    .WithAdditionalReferenceForType(typeof(MathNet.Numerics.Constants));
 
 using var context = await ScriptContext.CreateAsync(env);
 ```
@@ -97,9 +97,10 @@ var ctx = context.ApplyScript("""
 
 ## Editor Integration
 
-Pair with the editor package for a ready-to-use WinForms control:
+Install one of the editor packages for a ready-to-use control. Each includes this package:
 
-- **[CDS.CSharpScript2.ScintillaEditor](https://www.nuget.org/packages/CDS.CSharpScript2.ScintillaEditor)** — full-featured Scintilla5-based editor with live IntelliSense
+- **[CDS.CSharpScript2.AvaloniaEditor](https://www.nuget.org/packages/CDS.CSharpScript2.AvaloniaEditor)** — cross-platform Avalonia editor (Windows, macOS, Linux) with live IntelliSense
+- **[CDS.CSharpScript2.ScintillaEditor](https://www.nuget.org/packages/CDS.CSharpScript2.ScintillaEditor)** — full-featured Scintilla5-based WinForms editor with live IntelliSense
 
 ## Requirements
 

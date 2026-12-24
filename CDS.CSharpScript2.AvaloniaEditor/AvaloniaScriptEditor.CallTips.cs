@@ -26,6 +26,9 @@ public partial class AvaloniaScriptEditor
     /// <summary>The open call tip's content, if any. Exposed for UI tests.</summary>
     internal CallTipOverloadProvider? ActiveCallTip => _callTip;
 
+    /// <summary>The open call tip window, if any. Exposed for UI tests.</summary>
+    internal CallTipWindow? ActiveCallTipWindow => _callTipWindow;
+
     private void InitialiseCallTips()
     {
         var textArea = _textEditor.TextArea;
@@ -108,7 +111,6 @@ public partial class AvaloniaScriptEditor
             return;
         }
 
-        var script = Script;
         var documentVersion = _documentVersion;
         var caret = _textEditor.CaretOffset;
 
@@ -119,8 +121,12 @@ public partial class AvaloniaScriptEditor
 
         try
         {
-            _managerDocumentVersion = documentVersion;
-            await manager.UpdateScriptDocumentAsync(script, cancellationToken);
+            await EnsureManagerDocumentCurrentAsync(cancellationToken);
+
+            if (cancellationToken.IsCancellationRequested || !IsCurrent(documentVersion, stateVersion))
+            {
+                return;
+            }
 
             var context = await manager.GetCallTipContext(caret, cancellationToken);
             if (!IsStillCurrent())

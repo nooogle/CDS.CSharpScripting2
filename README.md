@@ -5,20 +5,60 @@
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/nooogle/CDS.CSharpScripting2/badge)](https://securityscorecards.dev/viewer/?uri=github.com/nooogle/CDS.CSharpScripting2)
 [![NuGet: CDS.CSharpScript2](https://img.shields.io/nuget/v/CDS.CSharpScript2?label=CDS.CSharpScript2)](https://www.nuget.org/packages/CDS.CSharpScript2)
 [![NuGet: CDS.CSharpScript2.ScintillaEditor](https://img.shields.io/nuget/v/CDS.CSharpScript2.ScintillaEditor?label=CDS.CSharpScript2.ScintillaEditor)](https://www.nuget.org/packages/CDS.CSharpScript2.ScintillaEditor)
+[![NuGet: CDS.CSharpScript2.AvaloniaEditor](https://img.shields.io/nuget/v/CDS.CSharpScript2.AvaloniaEditor?label=CDS.CSharpScript2.AvaloniaEditor)](https://www.nuget.org/packages/CDS.CSharpScript2.AvaloniaEditor)
 [![License](https://img.shields.io/github/license/nooogle/CDS.CSharpScripting2)](LICENSE)
 
 A Roslyn-powered C# scripting framework for .NET. Embed a full C# script engine — with compilation, execution, code completion, syntax highlighting, and signature help — into any .NET application.
 
-## Packages
+![The Avalonia sample app, showing the script editor, output and documentation panel](docs/images/avalonia-dark.png)
 
-| Package | Purpose |
-|---------|---------|
-| `CDS.CSharpScript2` | Core scripting engine |
-| `CDS.CSharpScript2.ScintillaEditor` | WinForms editor control (Scintilla5-based) |
+## Which package do I need?
 
-Both packages target .NET 10 (the editor: .NET 10 on Windows) and .NET Framework 4.8.
+| I want to… | Install | Runs on |
+|------------|---------|---------|
+| Run C# scripts from my code, with no editor | `CDS.CSharpScript2` | .NET 10, .NET Framework 4.8 |
+| Put a script editor in an **Avalonia** app | `CDS.CSharpScript2.AvaloniaEditor` | .NET 10 on Windows, macOS and Linux |
+| Put a script editor in a **WinForms** app | `CDS.CSharpScript2.ScintillaEditor` | .NET 10 and .NET Framework 4.8, on Windows |
 
-The repository also contains an RTF-based WinForms editor (`CDS.CSharpScript2.RTFEditor`) and an Avalonia editor (`CDS.CSharpScript2.AvaloniaEditor`, cross-platform, .NET 10). Neither is published to NuGet; reference them from source. Runnable examples live in `CDS.CSharpScript2.WinForms.Sample`, `CDS.CSharpScript2.Avalonia.Sample` and `ConsoleTest`.
+The editor packages include the core engine, so you only need to install one.
+
+## Try it
+
+With the [.NET 10 SDK](https://dotnet.microsoft.com/download) or later, on Windows, macOS or Linux:
+
+```shell
+git clone https://github.com/nooogle/CDS.CSharpScripting2.git
+cd CDS.CSharpScripting2
+dotnet run --project CDS.CSharpScript2.Avalonia.Sample
+```
+
+Pick a script from the **Example** list and press **Run**. The WinForms equivalent, on Windows, is `CDS.CSharpScript2.WinForms.Sample`.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    env["<b>ScriptEnvironment</b><br/>what scripts can use"]
+    editor["<b>Editor control</b><br/>Avalonia or WinForms"]
+    exe["<b>ExecutableScript</b><br/>compiled, ready to run"]
+    out["<b>Result</b><br/>and console output"]
+    app["<b>Your app's objects</b><br/>(globals)"]
+
+    env --> editor
+    editor -- "CompileAsync()" --> exe
+    exe -- "RunAsync(globals)" --> out
+    app <-. "script reads and changes" .-> exe
+```
+
+1. A `ScriptEnvironment` says which namespaces, assemblies and app objects a script may refer to.
+2. The user writes a script in the editor, which uses the environment for completion and error checking.
+3. Your app compiles the script, then runs it as often as you like.
+
+Without an editor, your code supplies the script text and `ScriptExecutor` compiles it. The rest is the same.
+
+> **Scripts are not sandboxed.** A script can do anything your app can, including reading files and using the network. Only run scripts you trust.
+
+**On this page:** [Core engine](#core-engine) · [Avalonia editor](#avalonia-editor) · [WinForms editor](#scintilla-editor-winforms)
 
 ---
 
@@ -73,7 +113,7 @@ double result = await executable.RunAsync<double>(globals); // 12.0
 ```csharp
 var env = ScriptEnvironment.Default
     .WithAdditionalNamespaceForType<System.Text.StringBuilder>()       // adds System.Text
-    .WithAdditionalReferenceForType<MathNet.Numerics.Constants>();     // adds MathNet.Numerics
+    .WithAdditionalReferenceForType(typeof(MathNet.Numerics.Constants));     // adds MathNet.Numerics
 
 using var context = await ScriptContext.CreateAsync(env);
 var ctx = context.ApplyScript("""
@@ -102,6 +142,39 @@ else
     await executable.RunAsync();
 }
 ```
+
+---
+
+## Avalonia Editor
+
+`CDS.CSharpScript2.AvaloniaEditor` is a cross-platform editor control with completion, call tips, hover info, live error checking and an F1 documentation panel.
+
+```shell
+dotnet add package CDS.CSharpScript2.AvaloniaEditor
+```
+
+Add it to a window:
+
+```xml
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:editor="using:CDS.CSharpScript2.AvaloniaEditor"
+        x:Class="MyApp.MainWindow">
+  <editor:AvaloniaScriptEditor x:Name="ScriptEditor" />
+</Window>
+```
+
+Then switch it on in the window's constructor:
+
+```csharp
+using CDS.CSharpScript2;
+
+ScriptEditor.Environment = ScriptEnvironment.Default;
+ScriptEditor.Script = "Console.WriteLine(\"Hello\");";
+Closed += (_, _) => ScriptEditor.Dispose();   // releases compiler resources
+```
+
+The [Avalonia editor readme](CDS.CSharpScript2.AvaloniaEditor/readme.md) covers running scripts, sharing your app's objects with them, MVVM binding and the documentation panel. The [sample app](CDS.CSharpScript2.Avalonia.Sample) puts it all together.
 
 ---
 
@@ -158,6 +231,12 @@ panel.Theme = EditorTheme.Dark;   // editor, output and docs together
 ```
 
 ---
+
+## Also in this repository
+
+- `ConsoleTest`: the core engine used from a console app.
+- `CDS.CSharpScript2.RTFEditor`: a simpler WinForms editor based on a rich text box. Not published to NuGet.
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to build, test and contribute.
 
 ## Attributions
 

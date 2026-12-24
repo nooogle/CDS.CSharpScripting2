@@ -1,5 +1,8 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Input;
+using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Avalonia.Styling;
@@ -20,10 +23,36 @@ namespace CDS.CSharpScript2.AvaloniaEditor;
 /// Set <see cref="Environment"/> to start live analysis. Analysis runs in two cadences, matching
 /// the Scintilla editor: a fast syntax-only pass colours newly typed code, and a slower debounced
 /// full pass produces diagnostics and semantically refined colouring once typing pauses.
+/// <see cref="Script"/> (two-way) and <see cref="Environment"/> can be set directly or bound.
 /// Dispose the control when it is no longer needed to release the underlying Roslyn workspace.
 /// </remarks>
 public partial class AvaloniaScriptEditor : UserControl, IScriptEditor
 {
+    /// <summary>
+    /// Identifies the <see cref="Script"/> property. Binds two-way by default, so a bound view
+    /// model follows the user's typing.
+    /// </summary>
+    public static readonly DirectProperty<AvaloniaScriptEditor, string> ScriptProperty =
+        AvaloniaProperty.RegisterDirect<AvaloniaScriptEditor, string>(
+            nameof(Script),
+            editor => editor.Script,
+            (editor, value) => editor.SetFromProperty(() => editor.Script = value),
+            unsetValue: string.Empty,
+            defaultBindingMode: BindingMode.TwoWay);
+
+    /// <summary>
+    /// Identifies the <see cref="Environment"/> property.
+    /// </summary>
+    public static readonly DirectProperty<AvaloniaScriptEditor, ScriptEnvironment?> EnvironmentProperty =
+        AvaloniaProperty.RegisterDirect<AvaloniaScriptEditor, ScriptEnvironment?>(
+            nameof(Environment),
+            editor => editor.Environment,
+            (editor, value) => editor.SetFromProperty(() => editor.Environment = value));
+
+    private const string ToolTipBorderThicknessKey = "ToolTipBorderThemeThickness";
+
+    private static readonly Uri s_editThemeUri = new("avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml");
+
     private static readonly TimeSpan SyntacticPassDelay = TimeSpan.FromMilliseconds(60);
     private static readonly TimeSpan FullPassDelay = TimeSpan.FromMilliseconds(500);
 
@@ -36,6 +65,10 @@ public partial class AvaloniaScriptEditor : UserControl, IScriptEditor
     private ScriptEnvironment? _environment;
     private EditorManager? _manager;
     private EditorTheme? _theme;
+
+    // The text ScriptProperty last reported, needed as the old value of its next change.
+    private string _reportedScript = string.Empty;
+    private bool _reportingScript;
     private ImmutableArray<Diagnostic> _currentDiagnostics = [];
     private ExecutableScript? _currentCompiledScript;
 
@@ -67,6 +100,8 @@ public partial class AvaloniaScriptEditor : UserControl, IScriptEditor
     /// </summary>
     public AvaloniaScriptEditor()
     {
+        EnsureEditTheme();
+
         _textEditor = new TextEditor
         {
             ShowLineNumbers = true,
@@ -103,6 +138,38 @@ public partial class AvaloniaScriptEditor : UserControl, IScriptEditor
         ApplyTheme();
     }
 
+    /// <summary>
+    /// Gives the app AvaloniaEdit's theme if it has none. Without it TextEditor has no appearance:
+    /// it shows as a blank area, with no error.
+    /// </summary>
+    /// <remarks>
+    /// It has to be app-wide. The completion and call tip popups belong to the window rather than
+    /// to this control, so a theme on the control does not reach them.
+    /// </remarks>
+    private static void EnsureEditTheme()
+    {
+        if (Application.Current is not { } app)
+        {
+            return;
+        }
+
+        // Inserting first means lowest priority, so the app's own styles still win.
+        if (!app.TryGetResource(typeof(TextEditor), app.ActualThemeVariant, out _))
+        {
+            app.Styles.Insert(0, new StyleInclude(s_editThemeUri) { Source = s_editThemeUri });
+        }
+
+        // AvaloniaEdit's completion list needs this, and Fluent2Theme does not define it. The list
+        // would fail to open, again with no visible error.
+        if (!app.TryGetResource(ToolTipBorderThicknessKey, app.ActualThemeVariant, out _))
+        {
+            app.Styles.Insert(0, new Styles
+            {
+                Resources = new ResourceDictionary { [ToolTipBorderThicknessKey] = new Thickness(1) },
+            });
+        }
+    }
+
     // ── IScriptEditor ────────────────────────────────────────────────────────
 
     /// <inheritdoc/>
@@ -112,6 +179,8 @@ public partial class AvaloniaScriptEditor : UserControl, IScriptEditor
         set
         {
             ThrowIfDisposed();
+
+            var previous = _environment;
 
             _editorStateVersion++;
             CancelPendingPasses();
@@ -130,6 +199,12 @@ public partial class AvaloniaScriptEditor : UserControl, IScriptEditor
                 Restart(_syntacticTimer);
                 Restart(_fullPassTimer);
             }
+            else
+            {
+                ClearAnalysis();
+            }
+
+            RaisePropertyChanged(EnvironmentProperty, previous, value);
         }
     }
 
@@ -140,10 +215,58 @@ public partial class AvaloniaScriptEditor : UserControl, IScriptEditor
         set
         {
             ThrowIfDisposed();
+
+            // Setting the text resets the caret and the undo history, so ignore a value that is
+            // already showing: a two-way binding echoes every keystroke back here.
+            if (string.Equals(value ?? string.Empty, _textEditor.Text, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (_reportingScript)
+            {
+                ReplaceScriptAfterEdit(value ?? string.Empty);
+                return;
+            }
+
             CloseCompletionWindow();
             CancelCompletion();
             CancelCallTip();
             _textEditor.Text = value ?? string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// Sets the text once the edit now being reported has finished. A bound view model that
+    /// adjusts the text does so from inside that edit, when the document cannot be replaced.
+    /// </summary>
+    private void ReplaceScriptAfterEdit(string script)
+    {
+        var documentVersion = _documentVersion;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            // A later edit has been reported in its turn, so this answer is out of date.
+            if (_disposed || documentVersion != _documentVersion)
+            {
+                return;
+            }
+
+            var caret = _textEditor.CaretOffset;
+            Script = script;
+            _textEditor.CaretOffset = Math.Min(caret, _textEditor.Document.TextLength);
+        });
+    }
+
+    /// <summary>
+    /// Applies a value arriving through the property system. A binding can outlive the editor, so
+    /// a late update is ignored here rather than throwing into the view model that raised it.
+    /// </summary>
+    private void SetFromProperty(Action set)
+    {
+        if (!_disposed)
+        {
+            set();
         }
     }
 
@@ -175,22 +298,42 @@ public partial class AvaloniaScriptEditor : UserControl, IScriptEditor
     /// <param name="cancellationToken">A token that abandons the compilation.</param>
     /// <returns>The compiled script, ready to run.</returns>
     /// <exception cref="InvalidOperationException">Thrown when <see cref="Environment"/> has not been set.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the editor is disposed before compilation finishes.</exception>
     public async Task<ExecutableScript> CompileAsync(CancellationToken cancellationToken)
     {
-        ThrowIfDisposed();
-
-        if (_manager is null)
+        // No ConfigureAwait(false) here: the editor's state must be read on the UI thread.
+        while (true)
         {
-            throw new InvalidOperationException($"{nameof(Environment)} must be set before compiling.");
+            ThrowIfDisposed();
+
+            var manager = _manager ??
+                throw new InvalidOperationException($"{nameof(Environment)} must be set before compiling.");
+            var stateVersion = _editorStateVersion;
+            var documentVersion = _documentVersion;
+
+            try
+            {
+                // The debounced passes may not have caught up with the text on screen yet.
+                await EnsureManagerDocumentCurrentAsync(cancellationToken);
+                var compiled = await manager.CompileAsync(cancellationToken);
+
+                if (stateVersion == _editorStateVersion)
+                {
+                    if (documentVersion == _documentVersion)
+                    {
+                        _currentCompiledScript = compiled;
+                    }
+
+                    return compiled;
+                }
+            }
+            catch (ObjectDisposedException) when (stateVersion != _editorStateVersion)
+            {
+            }
+
+            // The environment was replaced meanwhile, so compile again with the new one. If the
+            // editor was disposed instead, the check at the top of the loop throws.
         }
-
-        // The manager compiles its own document, which the debounced passes may not have caught
-        // up with yet; bring it level with the text on screen first. No ConfigureAwait(false)
-        // here: the manager is single-threaded and the next call must stay on the UI thread.
-        await EnsureManagerDocumentCurrentAsync(cancellationToken);
-
-        _currentCompiledScript = await _manager.CompileAsync(cancellationToken).ConfigureAwait(false);
-        return _currentCompiledScript;
     }
 
     // ── Theming ──────────────────────────────────────────────────────────────
@@ -277,6 +420,20 @@ public partial class AvaloniaScriptEditor : UserControl, IScriptEditor
 
         Restart(_syntacticTimer);
         Restart(_fullPassTimer);
+
+        // Last, because a bound view model may respond by setting Script again.
+        var previous = _reportedScript;
+        _reportedScript = Script;
+        _reportingScript = true;
+
+        try
+        {
+            RaisePropertyChanged(ScriptProperty, previous, _reportedScript);
+        }
+        finally
+        {
+            _reportingScript = false;
+        }
     }
 
     private async void OnSyntacticTimerTick(object? sender, EventArgs e)
@@ -321,10 +478,16 @@ public partial class AvaloniaScriptEditor : UserControl, IScriptEditor
         var ct = _syntacticCts.Token;
 
         _syntacticPassInProgress = true;
-        _managerDocumentVersion = documentVersion;
 
         try
         {
+            await EnsureManagerDocumentCurrentAsync(ct);
+
+            if (!IsCurrent(documentVersion, stateVersion))
+            {
+                return;
+            }
+
             var result = await manager.ApplySyntacticPassAsync(script, ct);
 
             if (!IsCurrent(documentVersion, stateVersion) || _analysedDocumentVersion == documentVersion)
@@ -373,10 +536,16 @@ public partial class AvaloniaScriptEditor : UserControl, IScriptEditor
         var ct = _analysisCts.Token;
 
         _analysisInProgress = true;
-        _managerDocumentVersion = documentVersion;
 
         try
         {
+            await EnsureManagerDocumentCurrentAsync(ct);
+
+            if (!IsCurrent(documentVersion, stateVersion))
+            {
+                return;
+            }
+
             // Runs on the thread pool inside EditorManager; resumes here on the UI thread.
             await manager.ApplyScript(script, ct);
 
@@ -412,6 +581,18 @@ public partial class AvaloniaScriptEditor : UserControl, IScriptEditor
                 _fullPassTimer.Start();
             }
         }
+    }
+
+    /// <summary>
+    /// Removes the results of the last analysis, for when there is no environment to analyse with.
+    /// </summary>
+    private void ClearAnalysis()
+    {
+        _currentDiagnostics = [];
+        _colorizer.SetClassifications([]);
+        _diagnosticRenderer.SetDiagnostics([], _textEditor.Document.TextLength);
+        _textEditor.TextArea.TextView.Redraw();
+        DiagnosticsUpdated?.Invoke(this, new DiagnosticsUpdatedEventArgs(_currentDiagnostics));
     }
 
     private bool IsCurrent(int documentVersion, int stateVersion)
