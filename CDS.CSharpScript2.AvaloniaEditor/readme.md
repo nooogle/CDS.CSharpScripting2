@@ -76,16 +76,16 @@ public partial class MainWindow : Window
 
     private async void OnRunClick(object? sender, RoutedEventArgs e)
     {
-        var script = await ScriptEditor.CompileAsync();
-
-        if (script.HasErrors)
-        {
-            ResultText.Text = string.Join("\n", script.CompilationOutput.Messages);
-            return;
-        }
-
         try
         {
+            var script = await ScriptEditor.CompileAsync();
+
+            if (script.HasErrors)
+            {
+                ResultText.Text = string.Join("\n", script.CompilationOutput.Messages);
+                return;
+            }
+
             // The value of a script's last expression is its result.
             // Task.Run keeps the window responsive while the script runs.
             var result = await Task.Run(() => script.RunAsync<object?>());
@@ -149,16 +149,24 @@ If you run the script with `Task.Run`, its calls into your objects arrive on a b
 `ScriptConsoleRedirect` sends everything the script writes to `Console` to your own handler:
 
 ```csharp
-using Avalonia.Threading;
+using System.Text;
 using CDS.CSharpScript2.Output;
 
-using var redirect = new ScriptConsoleRedirect(
-    text => Dispatcher.UIThread.Post(() => OutputBox.Text += text));
+var output = new StringBuilder();
 
-await Task.Run(() => script.RunAsync());
+using (new ScriptConsoleRedirect(text => { lock (output) output.Append(text); }))
+{
+    await Task.Run(() => script.RunAsync());
+}
+
+OutputBox.Text = output.ToString();
 ```
 
-It redirects `Console` for the whole app until it is disposed, so run one script at a time.
+To show output while the script is still running, copy `ScriptRunner.cs` from the
+[sample](https://github.com/nooogle/CDS.CSharpScripting2/tree/master/CDS.CSharpScript2.Avalonia.Sample).
+It updates the window in batches, because updating on every write freezes it when a script prints a lot.
+
+`ScriptConsoleRedirect` redirects `Console` for the whole app until it is disposed, so run one script at a time.
 
 ## Using MVVM
 

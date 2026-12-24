@@ -12,6 +12,8 @@ namespace CDS.CSharpScript2.Avalonia.Sample;
 /// </summary>
 public partial class MainWindow : Window
 {
+    private const int MaxOutputLength = 20_000;
+
     private readonly ScriptGlobals _globals = new();
     private readonly ScriptRunner _runner;
 
@@ -92,7 +94,9 @@ public partial class MainWindow : Window
 
     private void AppendOutput(string text)
     {
-        OutputBox.Text += text;
+        // A TextBox slows down as its text grows, so keep only the most recent output.
+        var output = OutputBox.Text + text;
+        OutputBox.Text = output.Length > MaxOutputLength ? output[^MaxOutputLength..] : output;
         OutputBox.CaretIndex = OutputBox.Text.Length;
     }
 

@@ -68,6 +68,7 @@ public partial class AvaloniaScriptEditor : UserControl, IScriptEditor
 
     // The text ScriptProperty last reported, needed as the old value of its next change.
     private string _reportedScript = string.Empty;
+    private bool _reportingScript;
     private ImmutableArray<Diagnostic> _currentDiagnostics = [];
     private ExecutableScript? _currentCompiledScript;
 
@@ -198,6 +199,10 @@ public partial class AvaloniaScriptEditor : UserControl, IScriptEditor
                 Restart(_syntacticTimer);
                 Restart(_fullPassTimer);
             }
+            else
+            {
+                ClearAnalysis();
+            }
 
             RaisePropertyChanged(EnvironmentProperty, previous, value);
         }
@@ -218,11 +223,39 @@ public partial class AvaloniaScriptEditor : UserControl, IScriptEditor
                 return;
             }
 
+            if (_reportingScript)
+            {
+                ReplaceScriptAfterEdit(value ?? string.Empty);
+                return;
+            }
+
             CloseCompletionWindow();
             CancelCompletion();
             CancelCallTip();
             _textEditor.Text = value ?? string.Empty;
         }
+    }
+
+    /// <summary>
+    /// Sets the text once the edit now being reported has finished. A bound view model that
+    /// adjusts the text does so from inside that edit, when the document cannot be replaced.
+    /// </summary>
+    private void ReplaceScriptAfterEdit(string script)
+    {
+        var documentVersion = _documentVersion;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            // A later edit has been reported in its turn, so this answer is out of date.
+            if (_disposed || documentVersion != _documentVersion)
+            {
+                return;
+            }
+
+            var caret = _textEditor.CaretOffset;
+            Script = script;
+            _textEditor.CaretOffset = Math.Min(caret, _textEditor.Document.TextLength);
+        });
     }
 
     /// <summary>
@@ -265,22 +298,42 @@ public partial class AvaloniaScriptEditor : UserControl, IScriptEditor
     /// <param name="cancellationToken">A token that abandons the compilation.</param>
     /// <returns>The compiled script, ready to run.</returns>
     /// <exception cref="InvalidOperationException">Thrown when <see cref="Environment"/> has not been set.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the editor is disposed before compilation finishes.</exception>
     public async Task<ExecutableScript> CompileAsync(CancellationToken cancellationToken)
     {
-        ThrowIfDisposed();
-
-        if (_manager is null)
+        // No ConfigureAwait(false) here: the editor's state must be read on the UI thread.
+        while (true)
         {
-            throw new InvalidOperationException($"{nameof(Environment)} must be set before compiling.");
+            ThrowIfDisposed();
+
+            var manager = _manager ??
+                throw new InvalidOperationException($"{nameof(Environment)} must be set before compiling.");
+            var stateVersion = _editorStateVersion;
+            var documentVersion = _documentVersion;
+
+            try
+            {
+                // The debounced passes may not have caught up with the text on screen yet.
+                await EnsureManagerDocumentCurrentAsync(cancellationToken);
+                var compiled = await manager.CompileAsync(cancellationToken);
+
+                if (stateVersion == _editorStateVersion)
+                {
+                    if (documentVersion == _documentVersion)
+                    {
+                        _currentCompiledScript = compiled;
+                    }
+
+                    return compiled;
+                }
+            }
+            catch (ObjectDisposedException) when (stateVersion != _editorStateVersion)
+            {
+            }
+
+            // The environment was replaced meanwhile, so compile again with the new one. If the
+            // editor was disposed instead, the check at the top of the loop throws.
         }
-
-        // The manager compiles its own document, which the debounced passes may not have caught
-        // up with yet; bring it level with the text on screen first. No ConfigureAwait(false)
-        // here: the manager is single-threaded and the next call must stay on the UI thread.
-        await EnsureManagerDocumentCurrentAsync(cancellationToken);
-
-        _currentCompiledScript = await _manager.CompileAsync(cancellationToken).ConfigureAwait(false);
-        return _currentCompiledScript;
     }
 
     // ── Theming ──────────────────────────────────────────────────────────────
@@ -371,7 +424,16 @@ public partial class AvaloniaScriptEditor : UserControl, IScriptEditor
         // Last, because a bound view model may respond by setting Script again.
         var previous = _reportedScript;
         _reportedScript = Script;
-        RaisePropertyChanged(ScriptProperty, previous, _reportedScript);
+        _reportingScript = true;
+
+        try
+        {
+            RaisePropertyChanged(ScriptProperty, previous, _reportedScript);
+        }
+        finally
+        {
+            _reportingScript = false;
+        }
     }
 
     private async void OnSyntacticTimerTick(object? sender, EventArgs e)
@@ -519,6 +581,18 @@ public partial class AvaloniaScriptEditor : UserControl, IScriptEditor
                 _fullPassTimer.Start();
             }
         }
+    }
+
+    /// <summary>
+    /// Removes the results of the last analysis, for when there is no environment to analyse with.
+    /// </summary>
+    private void ClearAnalysis()
+    {
+        _currentDiagnostics = [];
+        _colorizer.SetClassifications([]);
+        _diagnosticRenderer.SetDiagnostics([], _textEditor.Document.TextLength);
+        _textEditor.TextArea.TextView.Redraw();
+        DiagnosticsUpdated?.Invoke(this, new DiagnosticsUpdatedEventArgs(_currentDiagnostics));
     }
 
     private bool IsCurrent(int documentVersion, int stateVersion)

@@ -211,6 +211,91 @@ public class UT_AvaloniaScriptEditorHosting
         });
     }
 
+    /// <summary>
+    /// Verifies that a view model may adjust the text it is given, here to upper case, without
+    /// breaking typing or moving the caret.
+    /// </summary>
+    [TestMethod]
+    public Task Script_BoundToModelThatChangesIt_KeepsTypingWorking()
+    {
+        return HeadlessTestSession.RunAsync(async () =>
+        {
+            using var driver = new SampleWindowDriver();
+            var model = new Model { Text = "AD", Adjust = text => text.ToUpperInvariant() };
+            using var editor = new AvaloniaScriptEditor { DataContext = model };
+            editor.Bind(AvaloniaScriptEditor.ScriptProperty, new Binding(nameof(Model.Text)));
+            var window = Show(editor);
+            var textEditor = (TextEditor)editor.Content!;
+            textEditor.TextArea.Focus();
+            textEditor.CaretOffset = 1;
+
+            window.KeyTextInput("b");
+            await driver.WaitUntilAsync(() => editor.Script == "ABD", "the first adjustment");
+            window.KeyTextInput("c");
+            await driver.WaitUntilAsync(() => editor.Script == "ABCD", "the second adjustment");
+
+            textEditor.CaretOffset.Should().Be(3);
+            model.Text.Should().Be("ABCD");
+            window.Close();
+        });
+    }
+
+    /// <summary>
+    /// Verifies that a compile overtaken by a new environment uses the new one, with the script
+    /// still in place.
+    /// </summary>
+    [TestMethod]
+    public Task ReplacingEnvironmentDuringCompile_StillCompilesTheScript()
+    {
+        return HeadlessTestSession.RunAsync(async () =>
+        {
+            using var editor = new AvaloniaScriptEditor { Environment = ScriptEnvironment.Default, Script = "6 * 7" };
+
+            var compiling = editor.CompileAsync();
+            editor.Environment = ScriptEnvironment.Default.WithAdditionalNamespaceName("System.IO");
+
+            var script = await compiling;
+            (await script.RunAsync<object?>()).Should().Be(42);
+        });
+    }
+
+    /// <summary>
+    /// Verifies that disposing the editor during a compile is reported as exactly that.
+    /// </summary>
+    [TestMethod]
+    public Task DisposingDuringCompile_ThrowsObjectDisposed()
+    {
+        return HeadlessTestSession.RunAsync(async () =>
+        {
+            var editor = new AvaloniaScriptEditor { Environment = ScriptEnvironment.Default, Script = "1" };
+
+            var compiling = editor.CompileAsync();
+            editor.Dispose();
+
+            var wait = () => compiling;
+            await wait.Should().ThrowAsync<ObjectDisposedException>();
+        });
+    }
+
+    /// <summary>
+    /// Verifies that removing the environment removes the errors it had reported.
+    /// </summary>
+    [TestMethod]
+    public Task ClearingEnvironment_ClearsErrors()
+    {
+        return HeadlessTestSession.RunAsync(async () =>
+        {
+            using var driver = new SampleWindowDriver();
+            driver.Editor.Script = "missingSymbol";
+            await driver.WaitUntilAsync(() => driver.Editor.HasErrors, "an error");
+
+            driver.Editor.Environment = null;
+
+            driver.Editor.HasErrors.Should().BeFalse();
+            driver.Status.Text.Should().Be("No problems");
+        });
+    }
+
     private static Window Show(Control content)
     {
         var window = new Window { Width = 400, Height = 200, Content = content };
@@ -225,12 +310,14 @@ public class UT_AvaloniaScriptEditorHosting
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
+        public Func<string, string> Adjust { get; init; } = text => text;
+
         public string Text
         {
             get => _text;
             set
             {
-                _text = value;
+                _text = Adjust(value);
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Text)));
             }
         }

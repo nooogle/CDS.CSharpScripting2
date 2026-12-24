@@ -80,6 +80,40 @@ public class UT_SampleExamples
         });
     }
 
+    /// <summary>
+    /// Verifies that a script printing thousands of lines does not freeze the window, and that
+    /// its last line is shown.
+    /// </summary>
+    [TestMethod]
+    public Task ScriptThatPrintsALot_KeepsTheWindowResponsive()
+    {
+        return HeadlessTestSession.RunAsync(async () =>
+        {
+            using var driver = new SampleWindowDriver();
+            await driver.WaitForInitialAnalysisAsync();
+            driver.Editor.Script = "for (var i = 1; i <= 5000; i++) Console.WriteLine($\"line {i}\");";
+            driver.TextEditor.TextArea.Focus();
+
+            var longest = TimeSpan.Zero;
+            var last = System.Diagnostics.Stopwatch.StartNew();
+            var heartbeat = new global::Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+            heartbeat.Tick += (_, _) =>
+            {
+                longest = last.Elapsed > longest ? last.Elapsed : longest;
+                last.Restart();
+            };
+            heartbeat.Start();
+            driver.PressKey(Key.F5, PhysicalKey.F5);
+
+            await driver.WaitUntilAsync(() => driver.Output.Text?.Contains("Finished.") == true, "the run to finish");
+            heartbeat.Stop();
+
+            driver.Output.Text.Should().Contain("line 5000");
+            Console.WriteLine($"Longest pause: {longest.TotalMilliseconds:0} ms");
+            longest.Should().BeLessThan(TimeSpan.FromSeconds(3));
+        });
+    }
+
     private static async Task SelectAsync(SampleWindowDriver driver, string title)
     {
         var example = ExampleScript.All.Single(e => e.Title == title);

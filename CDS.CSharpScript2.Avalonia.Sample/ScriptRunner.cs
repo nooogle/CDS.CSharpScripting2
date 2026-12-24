@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using System.Threading.Tasks;
 using Avalonia.Threading;
 using CDS.CSharpScript2;
@@ -17,6 +18,9 @@ namespace CDS.CSharpScript2.Avalonia.Sample;
 /// <param name="write">Receives output text. Always called on the UI thread.</param>
 public class ScriptRunner(AvaloniaScriptEditor editor, Action<string> write)
 {
+    // What the script has printed but the app has not shown yet.
+    private readonly StringBuilder _pending = new();
+
     /// <summary>
     /// Compiles the script and, if it has no errors, runs it. Call this on the UI thread.
     /// </summary>
@@ -42,16 +46,19 @@ public class ScriptRunner(AvaloniaScriptEditor editor, Action<string> write)
         }
 
         // 2. Capture Console output. This redirects Console for the whole app until disposed.
-        // The script may print from any thread, so each piece is passed to the UI thread.
-        using var redirect = new ScriptConsoleRedirect(
-            text => Dispatcher.UIThread.Post(() => write(text ?? string.Empty)));
+        // The script may print from any thread, and faster than the window can draw, so collect
+        // the text and show it in batches.
+        using var redirect = new ScriptConsoleRedirect(Collect);
+        var timer = new DispatcherTimer(
+            TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => ShowPending());
+        timer.Start();
 
         try
         {
             // 3. Run on a background thread, so a slow script does not freeze the window.
             var result = await Task.Run(() => script.RunAsync<object?>(globals));
 
-            await WaitForPendingOutputAsync();
+            ShowPending();
 
             if (result is not null)
             {
@@ -63,20 +70,43 @@ public class ScriptRunner(AvaloniaScriptEditor editor, Action<string> write)
         catch (Exception ex)
         {
             // The script threw. Show the message in the output like anything else it printed.
-            await WaitForPendingOutputAsync();
+            ShowPending();
             WriteLine($"Error: {ex.Message}");
             return false;
+        }
+        finally
+        {
+            timer.Stop();
+        }
+    }
+
+    // Called on whichever thread the script prints from.
+    private void Collect(string? text)
+    {
+        lock (_pending)
+        {
+            _pending.Append(text);
+        }
+    }
+
+    // Called on the UI thread.
+    private void ShowPending()
+    {
+        string text;
+        lock (_pending)
+        {
+            text = _pending.ToString();
+            _pending.Clear();
+        }
+
+        if (text.Length > 0)
+        {
+            write(text);
         }
     }
 
     private void WriteLine(string text)
     {
         write(text + Environment.NewLine);
-    }
-
-    // Lets output already posted to the UI thread appear before we write anything after it.
-    private static async Task WaitForPendingOutputAsync()
-    {
-        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
     }
 }
