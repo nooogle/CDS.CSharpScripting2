@@ -1377,10 +1377,12 @@ public partial class ScintillaScriptEditor : UserControl, Editors.IScriptEditor
         {
             var manager = _manager;
             var stateVersion = _editorStateVersion;
+            var documentVersion = _documentVersion;
 
             if (cancellationToken.IsCancellationRequested ||
                 manager is null ||
-                !TryGetScript(out var script))
+                !TryGetScript(out var script) ||
+                !TryGetCurrentPosition(out var currentPosition))
                 return;
 
             // Keep the Roslyn document current without paying for a full diagnostics pass.
@@ -1389,7 +1391,7 @@ public partial class ScintillaScriptEditor : UserControl, Editors.IScriptEditor
             if (cancellationToken.IsCancellationRequested ||
                 stateVersion != _editorStateVersion ||
                 !ReferenceEquals(manager, _manager) ||
-                !TryGetCurrentPosition(out var currentPosition))
+                !IsCompletionRequestCurrent(documentVersion, currentPosition))
                 return;
 
             int wordStart = scintilla.WordStartPosition(currentPosition, onlyWordCharacters: true);
@@ -1400,7 +1402,7 @@ public partial class ScintillaScriptEditor : UserControl, Editors.IScriptEditor
             if (cancellationToken.IsCancellationRequested ||
                 stateVersion != _editorStateVersion ||
                 !ReferenceEquals(manager, _manager) ||
-                !CanAccessEditor)
+                !IsCompletionRequestCurrent(documentVersion, currentPosition))
                 return;
 
             if (completions.Count == 0)
@@ -1431,6 +1433,19 @@ public partial class ScintillaScriptEditor : UserControl, Editors.IScriptEditor
         catch (OperationCanceledException) { }
         catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested || !CanAccessEditor) { }
     }
+
+    /// <summary>
+    /// Returns whether the text and caret are still as they were when a completion request began.
+    /// </summary>
+    /// <remarks>
+    /// Typing on only restarts the debounce timer; it does not cancel a request already in flight.
+    /// Scintilla opens the list at the live caret, so showing a late result there would make the
+    /// next fill-up character insert an entry on top of what has been typed since.
+    /// </remarks>
+    private bool IsCompletionRequestCurrent(long documentVersion, int requestedPosition) =>
+        documentVersion == _documentVersion &&
+        TryGetCurrentPosition(out var currentPosition) &&
+        currentPosition == requestedPosition;
 
     /// <summary>
     /// Handles key input for editor assistance features.
