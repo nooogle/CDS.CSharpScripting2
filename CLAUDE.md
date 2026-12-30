@@ -1,68 +1,32 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+A Roslyn-powered C# scripting engine with WinForms and Avalonia editor controls, shipped as NuGet packages.
+`README.md` and `CDS.CSharpScript2/readme.md` cover use and the main types.
 
-## What This Is
+## Commands
 
-A Roslyn-powered C# scripting framework providing compilation, execution, IntelliSense (code completion, classification, API info), and editor controls. It ships as NuGet packages consumed by host applications that want to embed C# scripting.
+```bash
+dotnet build
+dotnet test UnitTests                            # Windows: targets net48 and net10.0-windows
+dotnet test CDS.CSharpScript2.Avalonia.UITests   # headless, runs on any OS
+dotnet run --project CDS.CSharpScript2.Avalonia.Sample
+```
 
-## Project Layout
+Add `--filter "FullyQualifiedName~<text>"` to run matching tests only. `UITests` (FlaUI) drives a real WinForms
+window, so it needs a Windows desktop, runs with `dotnet run --project UITests`, and is not in CI.
 
-Every project except `ConsoleTest` and the two Avalonia projects multi-targets `net48`
-alongside its modern target, so a change to those projects (including the core engine)
-that only compiles on .NET 10 will break the build. The Avalonia projects are .NET 10 only
-and cross-platform (they build and run on macOS/Linux as well as Windows).
+## Rules
 
-`CDS.CSharpScript2`, `CDS.CSharpScript2.ScintillaEditor` and `CDS.CSharpScript2.AvaloniaEditor`
-are packed; everything else sets `IsPackable=false`. A new package also needs pack, SBOM and
-attestation steps in `release.yml`.
-
-## Architecture
-
-### Core Engine (`CDS.CSharpScript2`)
-
-The public surface is `ScriptEnvironment` → `ScriptContext` → either `ScriptAnalyser`
-(editor feedback) or `ScriptExecutor` → `ExecutableScript` (execution).
-
-- **`ScriptEnvironment`** — immutable configuration (namespace imports, assembly references, global type, `#r`/`#load` resolvers). Built with a fluent API; compose environments rather than mutating them. **This is the single source of truth for both compilation paths** — anything that affects how a script compiles belongs here, not in the paths themselves.
-- **`ScriptContext`** — pairs script text with a configured Roslyn workspace document. Create via `CreateAsync`, then produce updated contexts with `ApplyScript`. Only the instance from `CreateAsync` owns the workspace and should be disposed; those from `ApplyScript` share it and must not be.
-- **`ScriptAnalyser`** — the editor-facing path. Wraps a context to serve diagnostics, syntax tree, semantic model, classifications, completions, and API info. Construct a fresh one whenever the context changes.
-- **`ScriptExecutor`** — the execution path. Compiles a context through the Roslyn scripting API into an `ExecutableScript`. Intended for run-time, not per-keystroke.
-- **`ExecutableScript`** — a compiled script plus its diagnostics; `RunAsync` executes it, optionally with a globals object, and can be run repeatedly.
-
-`ScriptCompiler`, `CompiledScript`, and `ScriptRunner` are `internal` implementation
-details behind `ScriptExecutor` — not part of the package's API.
-
-See `CDS.CSharpScript2/CLAUDE.md` for the sub-namespaces within the core engine (`Classification`, `CodeCompletion`, `APIInfo`).
-
-### Editor Framework (`CDS.CSharpScript2/Editors`)
-
-Lives inside the core project rather than a separate assembly. Defines `IScriptEditor`
-(the contract a UI control implements), `EditorManager` (which drives analysis and raises
-`DiagnosticsUpdated`), and `VirtualScriptEditor` (a headless implementation used in tests).
-Editor controls wire directly to `EditorManager`; the delegate-based indirection that
-previously decoupled them was removed.
-
-## Coding Conventions
-
-Follow these strictly:
-
-- **Braces:** Allman style (opening brace on its own line).
-- **Namespaces:** File-scoped (`namespace X;`).
-- **Nullable:** Enable nullable reference types; annotate all APIs.
-- **Naming:** `PascalCase` public members, `_camelCase` private fields, `s_camelCase` statics, `t_camelCase` `[ThreadStatic]`.
-- **Async:** Methods returning tasks end in `Async`; include `CancellationToken` for I/O-bound ops; use `ConfigureAwait(false)` in library code.
-- **APIs:** No default parameters in public APIs — use overloads instead.
-- **Documentation:** XML-doc all public types, properties, and methods.
-- **Files:** One public type per file; filename matches the type name.
-
-See the `release` skill for the version-bump and tagging workflow.
-
-## Testing Notes
-
-- Framework: MSTest + AwesomeAssertions (`using AwesomeAssertions;`). FluentAssertions is not referenced anywhere — don't reintroduce it.
-- Test categories mirror the engine subsystems: compilation, classifications, completions, diagnostics, use-cases, XML doc info.
-- `UT_EditorExecutionParity` compiles a table of scripts through **both** paths (`ScriptAnalyser` and `ScriptExecutor`) and asserts they report the same errors. The two paths use different Roslyn APIs — a workspace project versus the scripting API — so anything configured in only one of them shows up as squiggles on code that compiles fine. Add a case here when you add a language or directive feature.
-- `UnitTests` references only `CDS.CSharpScript2`; the WinForms editor controls have no direct test coverage. `VirtualScriptEditor` is the headless `IScriptEditor` used to exercise `EditorManager` without a UI.
-- Avalonia UI tests have their own notes in `CDS.CSharpScript2.Avalonia.UITests/CLAUDE.md`; `UnitTests/CLAUDE.md` covers the real-world assembly references.
-- FlaUI (`UITests`) is Windows-only (it wraps Windows UI Automation) and can't drive anything on macOS.
+- The core engine, the WinForms editors and `UnitTests` also target `net48`, so code that compiles only on .NET 10
+  breaks the build. The Avalonia projects are .NET 10 only and cross-platform.
+- `ScriptEnvironment` is the single source of truth for how a script compiles. `ScriptAnalyser` (editor) and
+  `ScriptExecutor` (run) use different Roslyn APIs, so a setting made in only one of them shows errors in the editor
+  on code that runs, or the reverse. Add a case to `UT_EditorExecutionParity` for each language or directive feature.
+- Only the `ScriptContext` from `CreateAsync` owns the workspace. Dispose that one, never those from `ApplyScript`.
+- Create a new `ScriptAnalyser` whenever the context changes. `ScriptExecutor` is for running, not for each keystroke.
+- `ScriptCompiler`, `CompiledScript` and `ScriptRunner` stay `internal`: they are not part of the package's API.
+- A new package also needs pack, SBOM and attestation steps in `release.yml`.
+- Public APIs use overloads, not default parameters, and have XML docs. Library code uses `ConfigureAwait(false)`.
+- Tests use MSTest with AwesomeAssertions, not FluentAssertions. Test editor logic without a UI through
+  `VirtualScriptEditor`; the WinForms editors have no direct tests.
+- British English in comments, docs and UI text.
