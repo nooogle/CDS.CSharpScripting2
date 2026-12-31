@@ -167,8 +167,7 @@ internal sealed class DocTextBox : RichTextBox
     {
         if (keyData == Keys.Tab || keyData == (Keys.Shift | Keys.Tab))
         {
-            var next = keyData == Keys.Tab ? _focusedLink + 1
-                : _focusedLink < 0 ? _links.Count - 1 : _focusedLink - 1;
+            var next = FindNextLink(forwards: keyData == Keys.Tab);
             if (next >= 0 && next < _links.Count)
             {
                 var link = _links[next];
@@ -189,24 +188,33 @@ internal sealed class DocTextBox : RichTextBox
         return base.ProcessCmdKey(ref msg, keyData);
     }
 
+    /// <summary>
+    /// Finds the link to move to, or an index outside the list when there is none that way. With no link
+    /// focused it searches from the caret, so Shift+Tab from the top of the page leaves the document
+    /// instead of wrapping to the last link.
+    /// </summary>
+    private int FindNextLink(bool forwards)
+    {
+        if (_focusedLink >= 0)
+        {
+            return forwards ? _focusedLink + 1 : _focusedLink - 1;
+        }
+
+        var following = 0;
+        while (following < _links.Count && _links[following].Start < SelectionStart)
+        {
+            following++;
+        }
+
+        return forwards ? following : following - 1;
+    }
+
     /// <inheritdoc/>
     protected override void OnSelectionChanged(EventArgs e)
     {
         // A selection made by the reader is not a keyboard-focused link.
         _focusedLink = -1;
         base.OnSelectionChanged(e);
-    }
-
-    /// <inheritdoc/>
-    protected override void OnLostFocus(EventArgs e)
-    {
-        if (_focusedLink >= 0)
-        {
-            _focusedLink = -1;
-            DeselectAll();
-        }
-
-        base.OnLostFocus(e);
     }
 
     /// <inheritdoc/>
