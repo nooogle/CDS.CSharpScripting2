@@ -15,20 +15,20 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="MathNet.Numerics" Version="5.0.0" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Features" Version="5.12.0" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" Version="5.12.0" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0" />
-    <PackageReference Include="OpenCvSharp4" Version="4.14.0.20261127" />
-    <PackageReference Include="OpenCvSharp4.Extensions" Version="4.14.0.20261127" />
-    <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.14.0.20261127" />
-    <PackageReference Include="Spectre.Console" Version="0.57.2" />
+    <PackageReference Include="MathNet.Numerics" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Features" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+    <PackageReference Include="OpenCvSharp4" />
+    <PackageReference Include="OpenCvSharp4.Extensions" />
+    <PackageReference Include="OpenCvSharp4.runtime.win" />
+    <PackageReference Include="Spectre.Console" />
   </ItemGroup>
 
 	<!-- ARM64 only for .Net 10, for .Net Framework 4.8 the app will run as x64 -->
 	<ItemGroup Condition="'$(TargetFramework)' != 'net48'">
-		<PackageReference Include="OpenCvSharp4.runtime.win-arm64" Version="4.14.0.20261127" />
+		<PackageReference Include="OpenCvSharp4.runtime.win-arm64" />
 	</ItemGroup>
 
 	<ItemGroup>

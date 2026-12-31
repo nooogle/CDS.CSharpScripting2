@@ -2,8 +2,8 @@
 
   <!-- Cross-platform (.NET 10 only) UI tests for the Avalonia editor. Runs the real sample
        window under Avalonia.Headless, so it needs no display and works on macOS, Linux and
-       Windows, including CI. Uses the classic VSTest runner, like UnitTests, so a plain
-       `dotnet test` on this project works. -->
+       Windows, including CI. Uses the MSTest runner, like UnitTests, so
+       `dotnet test` with the project option works. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <!-- Lets `dotnet run`/`dotnet test` work on a machine that only has a newer .NET installed. -->
@@ -12,16 +12,16 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <IsPackable>false</IsPackable>
+    <EnableMSTestRunner>true</EnableMSTestRunner>
+    <OutputType>Exe</OutputType>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="AwesomeAssertions" Version="9.6.0" />
-    <PackageReference Include="Avalonia.Headless" Version="12.2.2" />
-    <PackageReference Include="Avalonia.Skia" Version="12.2.2" />
-    <PackageReference Include="Avalonia.Themes.Fluent2" Version="12.2.2" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
-    <PackageReference Include="MSTest.TestAdapter" Version="4.5.3" />
-    <PackageReference Include="MSTest.TestFramework" Version="4.5.3" />
+    <PackageReference Include="AwesomeAssertions" />
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Avalonia.Skia" />
+    <PackageReference Include="Avalonia.Themes.Fluent2" />
+    <PackageReference Include="MSTest" />
   </ItemGroup>
 
   <ItemGroup>

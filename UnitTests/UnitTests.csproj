@@ -6,28 +6,24 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <IsPackable>false</IsPackable>
+    <EnableMSTestRunner>true</EnableMSTestRunner>
+    <OutputType>Exe</OutputType>
     <GeneratePathProperty>true</GeneratePathProperty>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="AwesomeAssertions" Version="9.6.0" />
-    <PackageReference Include="MathNet.Numerics" Version="5.0.0" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
-    <PackageReference Include="MSTest.TestAdapter" Version="4.5.3" />
-    <PackageReference Include="MSTest.TestFramework" Version="4.5.3" />
-    <PackageReference Include="coverlet.collector" Version="10.1.1">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" GeneratePathProperty="true" />
-    <PackageReference Include="OpenCvSharp4" Version="4.14.0.20261127" />
-    <PackageReference Include="OpenCvSharp4.Extensions" Version="4.14.0.20261127" />
-    <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.14.0.20261127" />
+    <PackageReference Include="AwesomeAssertions" />
+    <PackageReference Include="MathNet.Numerics" />
+    <PackageReference Include="MSTest" />
+    <PackageReference Include="Newtonsoft.Json" GeneratePathProperty="true" />
+    <PackageReference Include="OpenCvSharp4" />
+    <PackageReference Include="OpenCvSharp4.Extensions" />
+    <PackageReference Include="OpenCvSharp4.runtime.win" />
      </ItemGroup>
 
 	<!-- ARM64 only for .Net 10, for .Net Framework 4.8 the app will run as x64 -->
 	<ItemGroup Condition="'$(TargetFramework)' != 'net48'">
-		<PackageReference Include="OpenCvSharp4.runtime.win-arm64" Version="4.14.0.20261127" />
+		<PackageReference Include="OpenCvSharp4.runtime.win-arm64" />
 	</ItemGroup>
 
 	<ItemGroup>

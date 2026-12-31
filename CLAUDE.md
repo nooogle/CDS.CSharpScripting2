@@ -7,8 +7,8 @@ A Roslyn-powered C# scripting engine with WinForms and Avalonia editor controls,
 
 ```bash
 dotnet build
-dotnet test UnitTests                            # Windows: targets net48 and net10.0-windows
-dotnet test CDS.CSharpScript2.Avalonia.UITests   # headless, runs on any OS
+dotnet test --project UnitTests                            # Windows: targets net48 and net10.0-windows
+dotnet test --project CDS.CSharpScript2.Avalonia.UITests   # headless, runs on any OS
 dotnet run --project CDS.CSharpScript2.Avalonia.Sample
 ```
 

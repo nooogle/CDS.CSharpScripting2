@@ -6,7 +6,6 @@
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>true</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <ForceDesignerDpiUnaware>true</ForceDesignerDpiUnaware>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
 
@@ -45,7 +44,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Scintilla5.NET" Version="7.1.1">
+    <PackageReference Include="Scintilla5.NET">
       <PrivateAssets>analyzers</PrivateAssets>
     </PackageReference>
   </ItemGroup>
