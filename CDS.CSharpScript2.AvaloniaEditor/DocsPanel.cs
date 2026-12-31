@@ -7,6 +7,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using CDS.CSharpScript2.Classification;
 using CDS.CSharpScript2.Documentation;
 using CDS.CSharpScript2.Editors;
@@ -107,6 +108,11 @@ public sealed class DocsPanel : UserControl
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Padding = new Thickness(12, 10),
+
+            // Holds focus when the focused link's page is replaced, so the next Tab reaches the new
+            // page's first link. Not a tab stop itself.
+            Focusable = true,
+            IsTabStop = false,
         };
 
         var layout = new DockPanel { LastChildFill = true };
@@ -318,15 +324,46 @@ public sealed class DocsPanel : UserControl
         _stateLabel.Foreground = browsing ? palette.BrowsingChipForeground : palette.FollowingChipForeground;
 
         var page = Controller.CurrentPage;
+        var bodyHadFocus = _scrollViewer.IsKeyboardFocusWithin;
+        var focusedLink = bodyHadFocus ? FindLinks().FindIndex(link => link.IsFocused) : -1;
         _scrollViewer.Content = DocPageRenderer.Render(page, state, Controller.IsLoading, palette);
 
         // A new page starts at the top; a re-render of the same page (theme, state) keeps its place.
-        if (!ReferenceEquals(page, _renderedPage))
+        var isNewPage = !ReferenceEquals(page, _renderedPage);
+        if (isNewPage)
         {
             _scrollViewer.Offset = default;
             _renderedPage = page;
         }
+
+        if (bodyHadFocus)
+        {
+            RestoreBodyFocus(isNewPage ? -1 : focusedLink);
+        }
     }
+
+    /// <summary>
+    /// Puts keyboard focus back in the body after its controls were replaced: on the link at
+    /// <paramref name="linkIndex"/>, or on the body itself when there is no such link.
+    /// </summary>
+    private void RestoreBodyFocus(int linkIndex)
+    {
+        if (linkIndex >= 0)
+        {
+            // Links inside paragraphs join the visual tree, and so can take focus, only once laid out.
+            _scrollViewer.UpdateLayout();
+            var links = FindLinks();
+            if (linkIndex < links.Count)
+            {
+                links[linkIndex].Focus(NavigationMethod.Tab);
+                return;
+            }
+        }
+
+        _scrollViewer.Focus();
+    }
+
+    private List<DocLink> FindLinks() => _scrollViewer.GetVisualDescendants().OfType<DocLink>().ToList();
 
     private static Button HeaderButton(string content, string toolTip)
     {

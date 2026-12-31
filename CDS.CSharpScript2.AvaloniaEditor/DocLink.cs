@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -8,12 +9,12 @@ namespace CDS.CSharpScript2.AvaloniaEditor;
 
 /// <summary>
 /// A clickable reference to another documentation page: text in the link colour with a hand
-/// cursor, underlined under the pointer. A left click raises the bubbling <see cref="ClickEvent"/>,
-/// which the panel handles once for all its links.
+/// cursor, underlined under the pointer or when focused. A left click, Enter or UI Automation raises
+/// the bubbling <see cref="ClickEvent"/>, which the panel handles once for all its links.
 /// </summary>
 internal sealed class DocLink : TextBlock
 {
-    /// <summary>Raised when the link is clicked with the left button.</summary>
+    /// <summary>Raised when the link is followed with the mouse, the keyboard or UI Automation.</summary>
     public static readonly RoutedEvent<RoutedEventArgs> ClickEvent =
         RoutedEvent.Register<DocLink, RoutedEventArgs>(nameof(Click), RoutingStrategies.Bubble);
 
@@ -24,9 +25,10 @@ internal sealed class DocLink : TextBlock
         Text = text;
         Target = target;
         Cursor = new Cursor(StandardCursorType.Hand);
+        Focusable = true;
     }
 
-    /// <summary>Raised when the link is clicked with the left button.</summary>
+    /// <summary>Raised when the link is followed with the mouse, the keyboard or UI Automation.</summary>
     public event EventHandler<RoutedEventArgs>? Click
     {
         add => AddHandler(ClickEvent, value);
@@ -35,6 +37,11 @@ internal sealed class DocLink : TextBlock
 
     /// <summary>The page the link leads to.</summary>
     public DocTarget Target { get; }
+
+    /// <summary>Raises <see cref="Click"/>, as if the reader had clicked the link.</summary>
+    internal void Follow() => RaiseEvent(new RoutedEventArgs(ClickEvent, this));
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new DocLinkAutomationPeer(this);
 
     protected override Size MeasureOverride(Size availableSize)
     {
@@ -53,13 +60,13 @@ internal sealed class DocLink : TextBlock
     protected override void OnPointerEntered(PointerEventArgs e)
     {
         base.OnPointerEntered(e);
-        TextDecorations = Avalonia.Media.TextDecorations.Underline;
+        UpdateUnderline();
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
-        TextDecorations = null;
+        UpdateUnderline();
         _pressed = false;
     }
 
@@ -80,7 +87,34 @@ internal sealed class DocLink : TextBlock
         {
             _pressed = false;
             e.Handled = true;
-            RaiseEvent(new RoutedEventArgs(ClickEvent, this));
+            Follow();
         }
+    }
+
+    protected override void OnGotFocus(FocusChangedEventArgs e)
+    {
+        base.OnGotFocus(e);
+        UpdateUnderline();
+    }
+
+    protected override void OnLostFocus(FocusChangedEventArgs e)
+    {
+        base.OnLostFocus(e);
+        UpdateUnderline();
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (!e.Handled && e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None)
+        {
+            e.Handled = true;
+            Follow();
+        }
+    }
+
+    private void UpdateUnderline()
+    {
+        TextDecorations = IsPointerOver || IsFocused ? Avalonia.Media.TextDecorations.Underline : null;
     }
 }

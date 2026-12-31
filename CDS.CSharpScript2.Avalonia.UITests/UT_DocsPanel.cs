@@ -1,4 +1,6 @@
 using AwesomeAssertions;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
@@ -370,6 +372,141 @@ public class UT_DocsPanel
 
             driver.DocsPanel.Controller.CanGoBack.Should().BeFalse();
         });
+    }
+
+    /// <summary>
+    /// Verifies that Tab and Shift+Tab step through the links in reading order, showing which has focus.
+    /// </summary>
+    [TestMethod]
+    public Task TabAndShiftTab_MoveBetweenLinks()
+    {
+        return HeadlessTestSession.RunAsync(async () =>
+        {
+            using var driver = await StartAsync();
+            await PressF1OnAsync(driver, "Round");
+            var links = await FocusFirstLinkAsync(driver);
+            links[0].TextDecorations.Should().NotBeNull();
+
+            driver.PressKey(Key.Tab, PhysicalKey.Tab);
+            links[1].IsFocused.Should().BeTrue();
+            links[0].TextDecorations.Should().BeNull();
+
+            driver.PressKey(Key.Tab, PhysicalKey.Tab, RawInputModifiers.Shift);
+            links[0].IsFocused.Should().BeTrue();
+
+            driver.PressKey(Key.Tab, PhysicalKey.Tab, RawInputModifiers.Shift);
+            driver.FocusedDocLink.Should().BeNull();
+        });
+    }
+
+    /// <summary>
+    /// Verifies that Enter follows the focused link, and that Tab then reaches the new page's first link.
+    /// </summary>
+    [TestMethod]
+    public Task Enter_OnFocusedLink_BrowsesAndKeepsFocusInPage()
+    {
+        return HeadlessTestSession.RunAsync(async () =>
+        {
+            using var driver = await StartAsync();
+            await PressF1OnAsync(driver, "Round");
+            await FocusFirstLinkAsync(driver);
+            driver.FocusedDocLink.Should().Be("Math");
+
+            driver.PressKey(Key.Enter, PhysicalKey.Enter);
+
+            await driver.WaitUntilAsync(() => driver.DocsTitle == "Math", $"docs page 'Math' (showing '{driver.DocsTitle}')");
+            driver.DocsState.Should().Be(DocsPanelState.Browsing);
+            driver.DocsPanel.IsKeyboardFocusWithin.Should().BeTrue();
+            await WaitForLinksAsync(driver);
+            driver.PressKey(Key.Tab, PhysicalKey.Tab);
+            driver.DocLinks[0].IsFocused.Should().BeTrue();
+        });
+    }
+
+    /// <summary>
+    /// Verifies that redrawing the same page, here for a theme change, keeps the focused link.
+    /// </summary>
+    [TestMethod]
+    public Task RedrawingPage_KeepsFocusedLink()
+    {
+        return HeadlessTestSession.RunAsync(async () =>
+        {
+            using var driver = await StartAsync();
+            await PressF1OnAsync(driver, "Round");
+            var links = await FocusFirstLinkAsync(driver);
+            driver.PressKey(Key.Tab, PhysicalKey.Tab);
+
+            driver.Editor.ColorTheme = EditorTheme.Dark;
+
+            await driver.WaitUntilAsync(() => driver.DocLinks.Count > 1 && driver.DocLinks[1] != links[1], "the page to be redrawn");
+            driver.DocLinks[1].IsFocused.Should().BeTrue();
+        });
+    }
+
+    /// <summary>
+    /// Verifies that rendering a page while the editor has focus leaves focus in the editor.
+    /// </summary>
+    [TestMethod]
+    public Task FollowingCaret_LeavesFocusInEditor()
+    {
+        return HeadlessTestSession.RunAsync(async () =>
+        {
+            using var driver = await StartAsync();
+            await PressF1OnAsync(driver, "Round");
+
+            driver.MoveCaretTo(OffsetIn("Math"));
+            await driver.WaitUntilAsync(() => driver.DocsTitle == "Math", $"docs page 'Math' (showing '{driver.DocsTitle}')");
+
+            driver.TextEditor.TextArea.IsFocused.Should().BeTrue();
+        });
+    }
+
+    /// <summary>
+    /// Verifies that assistive technology finds the links as named hyperlinks and can follow them.
+    /// </summary>
+    [TestMethod]
+    public Task Automation_ExposesLinksAndFollowsThem()
+    {
+        return HeadlessTestSession.RunAsync(async () =>
+        {
+            using var driver = await StartAsync();
+            await PressF1OnAsync(driver, "Round");
+            await WaitForLinksAsync(driver);
+
+            var hyperlinks = Descendants(ControlAutomationPeer.CreatePeerForElement(driver.DocsPanel))
+                .Where(p => p.GetAutomationControlType() == AutomationControlType.Hyperlink)
+                .ToList();
+            hyperlinks.Select(p => p.GetName()).Should().Equal(driver.DocLinks.Select(l => l.Text));
+            hyperlinks.Should().OnlyContain(p => p.IsControlElement() && p.IsKeyboardFocusable());
+
+            hyperlinks[0].GetProvider<IInvokeProvider>()!.Invoke();
+
+            await driver.WaitUntilAsync(() => driver.DocsTitle == "Math", $"docs page 'Math' (showing '{driver.DocsTitle}')");
+            driver.DocsState.Should().Be(DocsPanelState.Browsing);
+        });
+    }
+
+    private static IEnumerable<AutomationPeer> Descendants(AutomationPeer peer) =>
+        peer.GetChildren().SelectMany(child => Descendants(child).Prepend(child));
+
+    // Links inside paragraphs join the visual tree only once the page has been laid out.
+    private static Task WaitForLinksAsync(SampleWindowDriver driver) =>
+        driver.WaitUntilAsync(
+            () => driver.DocLinks.Count > 1 && driver.DocLinks.All(l => l.IsArrangeValid && l.Bounds.Width > 0),
+            "the page's links to be laid out");
+
+    private static async Task<IReadOnlyList<DocLink>> FocusFirstLinkAsync(SampleWindowDriver driver)
+    {
+        await WaitForLinksAsync(driver);
+        driver.DocsPanel.Focus();
+        for (var i = 0; i < 10 && driver.FocusedDocLink is null; i++)
+        {
+            driver.PressKey(Key.Tab, PhysicalKey.Tab);
+        }
+
+        var links = driver.DocLinks;
+        links[0].IsFocused.Should().BeTrue();
+        return links;
     }
 
     private static string? StateText(SampleWindowDriver driver) =>
