@@ -7,7 +7,6 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <ForceDesignerDpiUnaware>true</ForceDesignerDpiUnaware>
     <GeneratePathProperty>true</GeneratePathProperty>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
@@ -24,21 +23,21 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="CDS.WinFormsMenus" Version="1.1.6" />
-    <PackageReference Include="Humanizer.Core" Version="3.0.10" />
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageReference Include="OpenCvSharp4" Version="4.14.0.20261127" />
-    <PackageReference Include="OpenCvSharp4.Extensions" Version="4.14.0.20261127" />
-    <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.14.0.20261127" />
+    <PackageReference Include="CDS.WinFormsMenus" />
+    <PackageReference Include="Humanizer.Core" />
+    <PackageReference Include="Newtonsoft.Json" />
+    <PackageReference Include="OpenCvSharp4" />
+    <PackageReference Include="OpenCvSharp4.Extensions" />
+    <PackageReference Include="OpenCvSharp4.runtime.win" />
   </ItemGroup>
 
 	<!-- ARM64 only for .Net 10, for .Net Framework 4.8 the app will run as x64 -->
 	<ItemGroup Condition="'$(TargetFramework)' != 'net48'">
-		<PackageReference Include="OpenCvSharp4.runtime.win-arm64" Version="4.14.0.20261127" />
+		<PackageReference Include="OpenCvSharp4.runtime.win-arm64" />
 	</ItemGroup>
 
 	<ItemGroup Condition="'$(TargetFramework)' == 'net48'">
-    <PackageReference Include="System.Resources.Extensions" Version="10.0.16" />
+    <PackageReference Include="System.Resources.Extensions" />
   </ItemGroup>
 
   <ItemGroup>

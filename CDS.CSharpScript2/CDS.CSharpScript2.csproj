@@ -30,14 +30,14 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
-		<PackageReference Include="Microsoft.CodeAnalysis.CSharp.Features" Version="5.12.0" />
-		<PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" Version="5.12.0" />
-		<PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0" />
+		<PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+		<PackageReference Include="Microsoft.CodeAnalysis.CSharp.Features" />
+		<PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" />
+		<PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
 	</ItemGroup>
 
 	<ItemGroup Condition="'$(TargetFramework)' == 'net48'">
-		<PackageReference Include="System.Text.Json" Version="10.0.16" />
+		<PackageReference Include="System.Text.Json" />
 	</ItemGroup>
 
 

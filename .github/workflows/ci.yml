@@ -34,16 +34,14 @@ jobs:
         run: dotnet build --no-restore --configuration Release
 
       - name: Test
-        # Scoped to UnitTests specifically: it's the classic VSTest-based project. UITests uses
-        # Microsoft.Testing.Platform (MTP), which dotnet test/VSTest can no longer run at all on
-        # the .NET 10 SDK, and it drives a real WinForms UI via FlaUI rather than being a
-        # headless suite — not (yet) wired into unattended CI.
-        run: dotnet test UnitTests/UnitTests.csproj --no-build --configuration Release --logger "trx;LogFileName=test-results.trx" --results-directory ./TestResults
+        # Scoped to UnitTests specifically: UITests drives a real WinForms UI via FlaUI rather
+        # than being a headless suite — not (yet) wired into unattended CI.
+        run: dotnet test --project UnitTests/UnitTests.csproj --no-build --configuration Release --report-trx --results-directory ./TestResults
 
       - name: Test (Avalonia editor UI)
         # Headless (Avalonia.Headless): drives the real Avalonia sample window with simulated
         # input but needs no display, so unlike UITests it is safe to run unattended.
-        run: dotnet test CDS.CSharpScript2.Avalonia.UITests/CDS.CSharpScript2.Avalonia.UITests.csproj --no-build --configuration Release --blame-hang-timeout 5m --logger "trx;LogFileName=avalonia-ui-test-results.trx" --results-directory ./TestResults
+        run: dotnet test --project CDS.CSharpScript2.Avalonia.UITests/CDS.CSharpScript2.Avalonia.UITests.csproj --no-build --configuration Release --timeout 10m --report-trx --results-directory ./TestResults
 
       - name: Upload test results
         if: always()
