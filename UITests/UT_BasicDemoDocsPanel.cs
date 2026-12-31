@@ -85,6 +85,70 @@ public class UT_BasicDemoDocsPanel
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void NamedLinks_CanBeFollowedWithTheKeyboardOrAutomation(bool invokeThroughAutomation)
+    {
+        StaThreadRunner.Run(() =>
+        {
+            using var app = BasicDemo.Launch();
+            using var automation = new UIA3Automation();
+            var window = app.GetMainWindow(automation, TimeSpan.FromSeconds(10));
+            window.Should().NotBeNull();
+
+            try
+            {
+                PlaceCaretInRound(window!);
+                Keyboard.Type(VirtualKeyShort.F1);
+                var panel = WaitForPanel(window!);
+                panel.Should().NotBeNull();
+                WaitForText(panel!, "Math.Round").Should().Contain("OVERLOADS");
+
+                var document = panel!.FindFirstDescendant(cf => cf.ByControlType(ControlType.Document))!;
+                var links = document.FindAllDescendants(cf => cf.ByControlType(ControlType.Hyperlink));
+                links.Length.Should().BeGreaterThan(1);
+                links[0].Name.Should().Be("Math");
+                links[1].Name.Should().NotBeNullOrEmpty();
+
+                if (invokeThroughAutomation)
+                {
+                    links[0].Patterns.Invoke.Pattern.Invoke();
+                }
+                else
+                {
+                    window!.SetForeground();
+                    document.Focus();
+                    Keyboard.Type(VirtualKeyShort.TAB);
+                    WaitUntil(() => SelectedText() == "Math").Should().BeTrue();
+                    Keyboard.Type(VirtualKeyShort.TAB);
+                    WaitUntil(() => SelectedText() == links[1].Name).Should().BeTrue();
+                    Keyboard.Press(VirtualKeyShort.SHIFT);
+                    try
+                    {
+                        Keyboard.Type(VirtualKeyShort.TAB);
+                    }
+                    finally
+                    {
+                        Keyboard.Release(VirtualKeyShort.SHIFT);
+                    }
+
+                    WaitUntil(() => SelectedText() == "Math").Should().BeTrue();
+                    Keyboard.Type(VirtualKeyShort.RETURN);
+                }
+
+                WaitForText(panel, "Provides constants and static methods").Should().Contain("METHODS");
+                panel.FindFirstDescendant(cf => cf.ByName("Browsing")).Should().NotBeNull();
+
+                string? SelectedText() => document.Patterns.Text.Pattern.GetSelection().FirstOrDefault()?.GetText(-1);
+            }
+            finally
+            {
+                app.Close();
+            }
+        });
+    }
+
+    [TestMethod]
     public void ClickingALink_ShowsTheLinkedPageAndSwitchesToBrowsing()
     {
         StaThreadRunner.Run(() =>
