@@ -6,7 +6,7 @@ namespace CDS.CSharpScript2.ScintillaEditor;
 
 /// <summary>
 /// The docs panel's read-only text body: it knows where its links are, shows a hand over them,
-/// raises <see cref="DocLinkClicked"/> for a click, and hides the (useless) text caret.
+/// lets the keyboard and assistive technology follow them, and hides the text caret.
 /// </summary>
 internal sealed class DocTextBox : RichTextBox
 {
@@ -18,7 +18,15 @@ internal sealed class DocTextBox : RichTextBox
     private const int EmGetScrollPos = 0x0400 + 221;
     private const int EmSetScrollPos = 0x0400 + 222;
 
+    private const int EmSetCharFormat = 0x0400 + 68;
+    private const int ScfSelection = 1;
+    private const int CfmLink = 0x20;
+    private const int WmReflectNotify = 0x2000 + 0x004E;
+    private const int EnLink = 0x070B;
+    private const int EmClickLink = 0x0400 + 254;
+
     private IReadOnlyList<DocLinkSpan> _links = [];
+    private int _focusedLink = -1;
 
     public DocTextBox()
     {
@@ -30,7 +38,7 @@ internal sealed class DocTextBox : RichTextBox
         Cursor = Cursors.IBeam;
     }
 
-    /// <summary>Raised when a link is clicked with the left button (and no text was being selected).</summary>
+    /// <summary>Raised when a link is followed with the mouse, the keyboard or UI Automation.</summary>
     public event EventHandler<DocTarget>? DocLinkClicked;
 
     /// <summary>Gets or sets the links in the current text.</summary>
@@ -39,7 +47,49 @@ internal sealed class DocTextBox : RichTextBox
     internal IReadOnlyList<DocLinkSpan> Links
     {
         get => _links;
-        set => _links = value;
+        set
+        {
+            _focusedLink = -1;
+            _links = value;
+            if (IsHandleCreated)
+            {
+                MarkLinks();
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        MarkLinks();
+    }
+
+    private void MarkLinks()
+    {
+        if (_links.Count == 0)
+        {
+            return;
+        }
+
+        // Underlining alone leaves UI Automation with plain text. Mark just these ranges
+        // as links so Rich Edit exposes named hyperlinks without losing its Text pattern.
+        using var redraw = new RedrawSuspender(this);
+        var start = SelectionStart;
+        var length = SelectionLength;
+        var format = new CharacterFormat
+        {
+            Size = Marshal.SizeOf<CharacterFormat>(),
+            Mask = CfmLink,
+            Effects = CfmLink,
+        };
+        foreach (var link in _links)
+        {
+            Select(link.Start, link.Length);
+            SendMessage(Handle, EmSetCharFormat, new IntPtr(ScfSelection), ref format);
+        }
+
+        Select(start, length);
     }
 
     /// <summary>Gets or sets how far the text is scrolled, in pixels from the top.</summary>
@@ -113,6 +163,53 @@ internal sealed class DocTextBox : RichTextBox
     }
 
     /// <inheritdoc/>
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (keyData == Keys.Tab || keyData == (Keys.Shift | Keys.Tab))
+        {
+            var next = keyData == Keys.Tab ? _focusedLink + 1
+                : _focusedLink < 0 ? _links.Count - 1 : _focusedLink - 1;
+            if (next >= 0 && next < _links.Count)
+            {
+                var link = _links[next];
+                Select(link.Start, link.Length);
+                ScrollToCaret();
+                _focusedLink = next;
+                return true;
+            }
+
+            // Let normal tab order take focus out of the document at either end.
+        }
+        else if (keyData == Keys.Enter && _focusedLink >= 0)
+        {
+            DocLinkClicked?.Invoke(this, _links[_focusedLink].Target);
+            return true;
+        }
+
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnSelectionChanged(EventArgs e)
+    {
+        // A selection made by the reader is not a keyboard-focused link.
+        _focusedLink = -1;
+        base.OnSelectionChanged(e);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnLostFocus(EventArgs e)
+    {
+        if (_focusedLink >= 0)
+        {
+            _focusedLink = -1;
+            DeselectAll();
+        }
+
+        base.OnLostFocus(e);
+    }
+
+    /// <inheritdoc/>
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
@@ -136,6 +233,31 @@ internal sealed class DocTextBox : RichTextBox
     /// <inheritdoc/>
     protected override void WndProc(ref Message m)
     {
+        if (m.Msg == WmReflectNotify && m.LParam != IntPtr.Zero &&
+            Marshal.PtrToStructure<NotificationHeader>(m.LParam).Code == EnLink)
+        {
+            var notification = Marshal.PtrToStructure<LinkNotification>(m.LParam);
+            // Rich Edit sends EN_LINK with EM_CLICKLINK for UI Automation Invoke. Mouse
+            // clicks still go through OnMouseClick so dragging to select never navigates.
+            if (notification.Message == EmClickLink)
+            {
+                foreach (var link in _links)
+                {
+                    if (link.Contains(notification.Start))
+                    {
+                        DocLinkClicked?.Invoke(this, link.Target);
+                        break;
+                    }
+                }
+            }
+
+            if (notification.Message == EmClickLink || notification.Message == WmLButtonDown)
+            {
+                m.Result = IntPtr.Zero;
+                return;
+            }
+        }
+
         base.WndProc(ref m);
         if (m.Msg == WmSetFocus || m.Msg == WmKeyDown || m.Msg == WmKeyUp || m.Msg == WmLButtonDown || m.Msg == WmLButtonUp)
         {
@@ -154,6 +276,38 @@ internal sealed class DocTextBox : RichTextBox
             HideCaret(Handle);
         }
     }
+
+    // Only the first three fields of CHARFORMAT2W are used to set CFE_LINK.
+    [StructLayout(LayoutKind.Sequential, Size = 116)]
+    private struct CharacterFormat
+    {
+        public int Size;
+        public int Mask;
+        public int Effects;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NotificationHeader
+    {
+        public IntPtr Window;
+        public IntPtr Id;
+        public int Code;
+    }
+
+    // RichEdit.h packs ENLINK on four-byte boundaries, but NMHDR has native alignment.
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct LinkNotification
+    {
+        public NotificationHeader Header;
+        public int Message;
+        public IntPtr WParam;
+        public IntPtr LParam;
+        public int Start;
+        public int End;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, ref CharacterFormat format);
 
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, ref Point lParam);
