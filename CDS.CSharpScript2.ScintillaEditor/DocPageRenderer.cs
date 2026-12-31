@@ -223,7 +223,10 @@ internal static class DocPageRenderer
         {
             var start = _length;
             Append(text, useCodeFont ? _palette.CodeFontName : _bodyFont, size, FontStyle.Underline, _palette.Link, null);
-            _links.Add(new DocLinkSpan(start, text.Length, target));
+            if (_length > start)
+            {
+                _links.Add(new DocLinkSpan(start, _length - start, target));
+            }
         }
 
         public void Heading(string text)
