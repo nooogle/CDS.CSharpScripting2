@@ -71,6 +71,12 @@ internal sealed class SampleWindowDriver : IDisposable
         await ClickAsync(link);
     }
 
+    /// <summary>The text of the docs-panel link with keyboard focus, or <see langword="null"/> for none.</summary>
+    public string? FocusedDocLink => (Window.FocusManager?.GetFocusedElement() as DocLink)?.Text;
+
+    /// <summary>The docs-panel links in reading order.</summary>
+    public IReadOnlyList<DocLink> DocLinks => DocsPanel.GetVisualDescendants().OfType<DocLink>().ToList();
+
     /// <summary>Clicks the centre of the docs-panel header button whose content is <paramref name="content"/>.</summary>
     public async Task ClickDocsButtonAsync(string content)
     {

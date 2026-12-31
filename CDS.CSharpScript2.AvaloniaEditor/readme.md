@@ -226,6 +226,8 @@ If you hide it some other way, such as closing a tab, call `DocsPanel.Close()` s
 | Ctrl+Shift+Space | Show the call tip |
 | Up, Down | Switch between overloads in a call tip |
 | F1 | Show documentation for the symbol at the caret |
+| Tab, Shift+Tab | Move between links in the documentation panel |
+| Enter | Follow the focused documentation link |
 
 On a Mac, use Control rather than Command. F1 may need the Fn key, and macOS may already use
 Ctrl+Space to switch input sources (System Settings > Keyboard > Keyboard Shortcuts).
