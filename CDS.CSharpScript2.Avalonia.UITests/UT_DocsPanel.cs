@@ -444,6 +444,34 @@ public class UT_DocsPanel
     }
 
     /// <summary>
+    /// Verifies that redrawing the same page does not scroll back to a focused link the reader has scrolled past.
+    /// </summary>
+    [TestMethod]
+    public Task RedrawingPage_WithFocusedLinkOffScreen_KeepsScrollPosition()
+    {
+        return HeadlessTestSession.RunAsync(async () =>
+        {
+            using var driver = await StartAsync();
+            driver.Window.Height = 400;
+            driver.MoveCaretTo(OffsetIn("string"));
+            driver.PressKey(Key.F1, PhysicalKey.F1);
+            await driver.WaitUntilAsync(() => driver.DocsTitle == "String", $"docs page 'String' (showing '{driver.DocsTitle}')");
+            var links = await FocusFirstLinkAsync(driver);
+            var scrollViewer = driver.DocsPanel.GetVisualDescendants().OfType<ScrollViewer>().First();
+            scrollViewer.ScrollToEnd();
+            await driver.WaitUntilAsync(() => scrollViewer.Offset.Y > 100, "the page to scroll");
+            var offset = scrollViewer.Offset;
+
+            driver.Editor.ColorTheme = EditorTheme.Dark;
+
+            await driver.WaitUntilAsync(() => driver.DocLinks.Count > 0 && driver.DocLinks[0] != links[0], "the page to be redrawn");
+            await PumpAsync(driver, TimeSpan.FromMilliseconds(200));
+            driver.DocLinks[0].IsFocused.Should().BeTrue();
+            scrollViewer.Offset.Y.Should().BeApproximately(offset.Y, 1);
+        });
+    }
+
+    /// <summary>
     /// Verifies that rendering a page while the editor has focus leaves focus in the editor.
     /// </summary>
     [TestMethod]

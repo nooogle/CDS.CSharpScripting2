@@ -325,6 +325,7 @@ public sealed class DocsPanel : UserControl
 
         var page = Controller.CurrentPage;
         var bodyHadFocus = _scrollViewer.IsKeyboardFocusWithin;
+        var offset = _scrollViewer.Offset;
         var focusedLink = bodyHadFocus ? FindLinks().FindIndex(link => link.IsFocused) : -1;
         _scrollViewer.Content = DocPageRenderer.Render(page, state, Controller.IsLoading, palette);
 
@@ -338,15 +339,16 @@ public sealed class DocsPanel : UserControl
 
         if (bodyHadFocus)
         {
-            RestoreBodyFocus(isNewPage ? -1 : focusedLink);
+            RestoreBodyFocus(isNewPage ? -1 : focusedLink, offset);
         }
     }
 
     /// <summary>
     /// Puts keyboard focus back in the body after its controls were replaced: on the link at
     /// <paramref name="linkIndex"/>, or on the body itself when there is no such link.
+    /// A restored link keeps the page scrolled to <paramref name="offset"/>.
     /// </summary>
-    private void RestoreBodyFocus(int linkIndex)
+    private void RestoreBodyFocus(int linkIndex, Vector offset)
     {
         if (linkIndex >= 0)
         {
@@ -355,7 +357,11 @@ public sealed class DocsPanel : UserControl
             var links = FindLinks();
             if (linkIndex < links.Count)
             {
+                // Focusing would scroll the link into view, but the reader may have scrolled away from it.
+                _scrollViewer.BringIntoViewOnFocusChange = false;
                 links[linkIndex].Focus(NavigationMethod.Tab);
+                _scrollViewer.BringIntoViewOnFocusChange = true;
+                _scrollViewer.Offset = offset;
                 return;
             }
         }
