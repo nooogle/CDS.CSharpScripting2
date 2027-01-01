@@ -5,8 +5,11 @@ namespace ConsoleTest;
 
 class Scratch
 {
-    static void Main()
+    static async Task<int> Main(string[] args)
     {
+        if (args is ["--soak", ..])
+            return await MemorySoak.RunAsync(args);
+
         AnsiConsole.Write(
             new FigletText("CDS Scripting")
                 .Centered()
@@ -56,6 +59,8 @@ class Scratch
             AnsiConsole.Write(new Rule().RuleStyle("grey dim"));
             AnsiConsole.WriteLine();
         }
+
+        return 0;
     }
 
     private record MenuItem(string Name, string Description, Action? Action);
