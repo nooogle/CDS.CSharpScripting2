@@ -83,6 +83,18 @@ public class ScriptEnvironment
     /// </remarks>
     internal SourceReferenceResolver SourceResolver { get; }
 
+    internal ScriptOptions CreateScriptOptions()
+    {
+        var options = ScriptOptions.Default
+            .WithImports(NamespaceNames)
+            .AddReferences(References)
+            .WithMetadataResolver(MetadataResolver)
+            .WithSourceResolver(SourceResolver);
+
+        // Make sibling types in the globals assembly visible by name on both paths.
+        return GlobalType is null ? options : options.AddReferences(GlobalType.Assembly);
+    }
+
     static ScriptEnvironment()
     {
         var defaultNamespaces = (new[] { typeof(object).Namespace! }).ToImmutableList();
