@@ -1,5 +1,4 @@
 using Microsoft.CodeAnalysis.CSharp.Scripting;
-using Microsoft.CodeAnalysis.Scripting;
 using System.Text;
 
 namespace CDS.CSharpScript2;
@@ -35,23 +34,10 @@ internal static class ScriptCompiler
         // host trying to tell a user where their script failed. WithFileEncoding is mandatory
         // alongside WithEmitDebugInformation — Roslyn silently emits no debug info for source text
         // with no encoding, turning this into a missing line number rather than a compile failure.
-        var scriptOptions = ScriptOptions.Default
-            .WithImports(environment.NamespaceNames)
-            .AddReferences(environment.References)
-            .WithMetadataResolver(environment.MetadataResolver)
-            .WithSourceResolver(environment.SourceResolver)
+        var scriptOptions = environment.CreateScriptOptions()
             .WithEmitDebugInformation(true)
             .WithFilePath(environment.ScriptFilePath ?? "script.csx")
             .WithFileEncoding(Encoding.UTF8);
-
-        // ScriptContext.CreateCore adds the globals type's own assembly to the editor's references
-        // in addition to environment.References; mirrored here so a script naming another type from
-        // that assembly compiles the same way in both paths. Without it, this path alone reports
-        // CS0234/CS0246 on such a type with no corresponding editor squiggle.
-        if (environment.GlobalType != null)
-        {
-            scriptOptions = scriptOptions.AddReferences(environment.GlobalType.Assembly);
-        }
 
         var compiledScript = CSharpScript.Create<TReturn>(
             script,
