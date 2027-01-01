@@ -1,7 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Scripting;
 using Microsoft.CodeAnalysis.Text;
-using System.Reflection;
 using System.Text;
 using System.Xml.Linq;
 
@@ -79,13 +79,8 @@ public class ScriptContext : IDisposable
 
     private static ScriptContext CreateCore(ScriptEnvironment environment)
     {
-        var references = new List<MetadataReference>();
-
-        foreach (var assembly in environment.References)
-            references.Add(GetMetadataReference(assembly));
-
-        if (environment.GlobalType != null)
-            references.Add(GetMetadataReference(environment.GlobalType));
+        var options = environment.CreateScriptOptions();
+        var references = GetWorkspaceReferences(options);
 
         if (ScriptEnvironment.IsNetFramework)
         {
@@ -117,9 +112,9 @@ public class ScriptContext : IDisposable
         // CS7099 and #load with CS8099, squiggling directives that compile and run perfectly well.
         var compilationOptions = new CSharpCompilationOptions(
             OutputKind.DynamicallyLinkedLibrary,
-            usings: environment.NamespaceNames,
-            metadataReferenceResolver: environment.MetadataResolver,
-            sourceReferenceResolver: environment.SourceResolver);
+            usings: options.Imports,
+            metadataReferenceResolver: options.MetadataResolver,
+            sourceReferenceResolver: options.SourceResolver);
 
         var projectInfo = ProjectInfo
             .Create(
@@ -148,14 +143,34 @@ public class ScriptContext : IDisposable
         return new ScriptContext(document, "", environment, ownsWorkspace: true);
     }
 
-    private static MetadataReference GetMetadataReference(Type type)
-        => GetMetadataReference(type.Assembly);
-
-    private static MetadataReference GetMetadataReference(Assembly assembly)
+    private static List<MetadataReference> GetWorkspaceReferences(ScriptOptions options)
     {
-        string xmlPath = GetXmlDocumentationPath(assembly.Location);
-        var provider = XmlDocumentationProvider.CreateFromFile(xmlPath);
-        return MetadataReference.CreateFromFile(assembly.Location, documentation: provider);
+        var references = new List<MetadataReference>();
+        foreach (var reference in options.MetadataReferences)
+        {
+            if (reference is UnresolvedMetadataReference unresolved)
+            {
+                // The scripting API resolves its default framework references by name.
+                // A workspace project needs the resolved references instead.
+                var resolved = options.MetadataResolver.ResolveReference(
+                    unresolved.Reference, null, unresolved.Properties);
+                if (!resolved.IsDefaultOrEmpty)
+                    references.AddRange(resolved);
+            }
+            else if (reference is PortableExecutableReference { FilePath: string path })
+            {
+                // ScriptOptions applies the global alias recursively. Keep those properties
+                // when attaching documentation so dependencies are visible to the editor too.
+                var provider = XmlDocumentationProvider.CreateFromFile(GetXmlDocumentationPath(path));
+                references.Add(MetadataReference.CreateFromFile(path, reference.Properties, provider));
+            }
+            else
+            {
+                references.Add(reference);
+            }
+        }
+
+        return references;
     }
 
     private static readonly Lazy<byte[]?> s_coreLibDocumentationXml = new(BuildCoreLibDocumentationXml);

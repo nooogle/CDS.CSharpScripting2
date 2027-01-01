@@ -92,6 +92,35 @@ public class UT_EditorExecutionParity
             "the editor must report the same compile errors as the execution path");
     }
 
+    [TestMethod]
+    [TestCategory("diagnostics")]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Diagnostics_TransitiveReferencesMatchExecution(bool referenceImmutable)
+    {
+        var environment = ScriptEnvironment.Default;
+        if (referenceImmutable)
+        {
+            environment = environment.WithAdditionalReferenceForType(typeof(System.Collections.Immutable.ImmutableArray));
+        }
+
+        using var root = await ScriptContext.CreateAsync(environment);
+        var context = root.ApplyScript("""
+            using System.Linq;
+            var n = new[] { 1, 2, 3 }.Where(x => x > 1).Count();
+            System.Threading.Tasks.Parallel.For(0, 2, i => { });
+            Console.WriteLine(n);
+            """);
+
+        var editorDiagnostics = await new ScriptAnalyser(context).GetDiagnosticsAsync();
+        var executable = await new ScriptExecutor(context).CompileAsync();
+
+        // The netstandard facade on .NET Framework can change which error is
+        // reported when LINQ is missing, but must not make the script valid.
+        executable.HasErrors.Should().Be(!referenceImmutable);
+        editorDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error).Should().Be(executable.HasErrors);
+    }
+
     private static IEnumerable<object[]> GetParityCases()
     {
         // The non-generic overload is required here: Enumerable is a static type, so it cannot be
@@ -188,6 +217,17 @@ public class UT_EditorExecutionParity
                 linqEnvironment),
 
             new ParityCase(
+                "Scripting default reference",
+                "System.Threading.Tasks.Parallel.For(0, 2, i => { });"),
+
+            new ParityCase(
+                "Namespace imported from a transitive reference",
+                "var n = Enumerable.Range(1, 3).Count();",
+                ScriptEnvironment.Default
+                    .WithAdditionalReferenceForType(typeof(System.Collections.Immutable.ImmutableArray))
+                    .WithAdditionalNamespaceName("System.Linq")),
+
+            new ParityCase(
                 "Collection expression",
                 "int[] values = [1, 2, 3]; var total = values.Length;"),
 
@@ -221,6 +261,11 @@ public class UT_EditorExecutionParity
                 "Sibling type in the globals assembly, not otherwise referenced",
                 "var x = ParitySiblingType.MagicNumber;",
                 globalsAssemblyEnvironment),
+
+            new ParityCase(
+                "Dependency of the globals assembly, not otherwise referenced",
+                "var x = typeof(MathNet.Numerics.Distributions.Normal);",
+                globalsEnvironment),
         };
 
         return cases.Select(c => new object[] { c });
