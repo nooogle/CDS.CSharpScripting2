@@ -151,6 +151,10 @@ public partial class ScriptEditorPanel : UserControl
             Place(docsSplitter, SplitterIndex, isBeside);
             Place(docsPanel, DocsIndex, isBeside);
             docsSplitter.Cursor = isBeside ? Cursors.VSplit : Cursors.HSplit;
+
+            // On a scaled display WinForms scales the visible editor's margin twice but the hidden docs'
+            // once, which would leave their edges out of line.
+            docsPanel.Margin = scintillaScriptEditor.Margin;
         }
 
         docsSplitter.Visible = isShown;

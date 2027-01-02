@@ -81,6 +81,7 @@ public class UT_BasicDemoDocsPanel
                 var output = window!.FindFirstDescendant(cf => cf.ByAutomationId("outputPanel"))!;
                 panel!.BoundingRectangle.Top.Should().BeGreaterThanOrEqualTo(editor.BoundingRectangle.Bottom);
                 panel.BoundingRectangle.Bottom.Should().BeLessThanOrEqualTo(output.BoundingRectangle.Top);
+                panel.BoundingRectangle.Left.Should().Be(editor.BoundingRectangle.Left);
                 panel.BoundingRectangle.Width.Should().Be(editor.BoundingRectangle.Width);
             }
             finally
@@ -130,6 +131,130 @@ public class UT_BasicDemoDocsPanel
             {
                 app.Close();
             }
+        });
+    }
+
+    [TestMethod]
+    public void WindowResized_WhileDocsAreOpen_MovesTheDocs()
+    {
+        RunWithDocsOpen(isWide: true, (window, panel) =>
+        {
+            IsBeside().Should().BeTrue("the window starts wide");
+
+            Resize(window, NarrowWindow);
+            WaitUntil(IsBelow).Should().BeTrue("there is no longer room for the docs beside the editor");
+
+            Resize(window, WideWindow);
+            WaitUntil(IsBeside).Should().BeTrue("there is room for the docs beside the editor again");
+
+            bool IsBeside()
+            {
+                var docs = panel.BoundingRectangle;
+                var editor = FindEditor(window).BoundingRectangle;
+                return docs.Left >= editor.Right && docs.Top == editor.Top;
+            }
+
+            bool IsBelow()
+            {
+                var docs = panel.BoundingRectangle;
+                var editor = FindEditor(window).BoundingRectangle;
+                return docs.Top >= editor.Bottom && docs.Left == editor.Left && docs.Width == editor.Width;
+            }
+        });
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void DocsClosed_GivesTheirSpaceBackToTheEditor(bool isWide)
+    {
+        RunWithDocsOpen(isWide, (window, panel) =>
+        {
+            var whileOpen = FindEditor(window).BoundingRectangle;
+
+            CloseDocs(window, panel);
+
+            var output = window.FindFirstDescendant(cf => cf.ByAutomationId("outputPanel"))!;
+            WaitUntil(() => HasGrown()).Should().BeTrue("the editor takes the space the docs had");
+            FindEditor(window).BoundingRectangle.Width.Should().Be(output.BoundingRectangle.Width);
+
+            bool HasGrown()
+            {
+                var now = FindEditor(window).BoundingRectangle;
+                return isWide
+                    ? now.Width >= whileOpen.Width + 200 * ScaleOf(window)
+                    : now.Height >= whileOpen.Height * 1.8;
+            }
+        });
+    }
+
+    [TestMethod]
+    public void SplitterDraggedToEitherEnd_WideWindow_KeepsBothSidesReadable()
+    {
+        RunWithDocsOpen(isWide: true, (window, panel) =>
+        {
+            var editor = FindEditor(window);
+            var scale = ScaleOf(window);
+            var docsRight = panel.BoundingRectangle.Right;
+
+            // The limits are 300 for the script and 200 for the docs, less their margins and the splitter.
+            DragSplitter(window, panel, start => start with { X = editor.BoundingRectangle.Left + 5 });
+            WaitUntil(() => editor.BoundingRectangle.Width <= 300 * scale).Should().BeTrue("the docs can take most of the width");
+            editor.BoundingRectangle.Width.Should().BeGreaterThan((int)(260 * scale));
+
+            DragSplitter(window, panel, start => start with { X = docsRight - 5 });
+            WaitUntil(() => panel.BoundingRectangle.Width <= 200 * scale).Should().BeTrue("the editor can take most of the width");
+            panel.BoundingRectangle.Width.Should().BeGreaterThan((int)(170 * scale));
+        });
+    }
+
+    [TestMethod]
+    public void SplitterDraggedToEitherEnd_NarrowWindow_KeepsBothSidesReadable()
+    {
+        RunWithDocsOpen(isWide: false, (window, panel) =>
+        {
+            var editor = FindEditor(window);
+            var docsBottom = panel.BoundingRectangle.Bottom;
+
+            // The docs are limited to between 20% and 80% of the height, which includes the margins.
+            DragSplitter(window, panel, start => start with { Y = editor.BoundingRectangle.Top + 5 });
+            WaitUntil(() => DocsShare() > 0.7).Should().BeTrue("the docs can take most of the height");
+            DocsShare().Should().BeLessThan(0.9);
+
+            DragSplitter(window, panel, start => start with { Y = docsBottom - 5 });
+            WaitUntil(() => DocsShare() < 0.3).Should().BeTrue("the editor can take most of the height");
+            DocsShare().Should().BeGreaterThan(0.1);
+
+            double DocsShare()
+            {
+                double docs = panel.BoundingRectangle.Height;
+                return docs / (docs + editor.BoundingRectangle.Height);
+            }
+        });
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void DocsReopened_AfterSplitterDragged_KeepTheirSize(bool isWide)
+    {
+        RunWithDocsOpen(isWide, (window, panel) =>
+        {
+            var original = panel.BoundingRectangle.Size;
+            DragSplitter(window, panel, start => isWide ? start with { X = start.X - 40 } : start with { Y = start.Y - 30 });
+            WaitUntil(() => panel.BoundingRectangle.Size != original).Should().BeTrue("the splitter resizes the docs");
+            Thread.Sleep(300);
+            var dragged = panel.BoundingRectangle;
+
+            CloseDocs(window, panel);
+
+            // Closing the docs gives the editor the focus back.
+            Keyboard.Type(VirtualKeyShort.F1);
+            var reopened = WaitForPanel(window);
+
+            reopened.Should().NotBeNull("F1 should bring the docs back");
+            WaitUntil(() => reopened!.BoundingRectangle == dragged);
+            reopened!.BoundingRectangle.Should().Be(dragged);
         });
     }
 
@@ -394,6 +519,55 @@ public class UT_BasicDemoDocsPanel
         });
     }
 
+    private static void RunWithDocsOpen(bool isWide, Action<Window, AutomationElement> test)
+    {
+        StaThreadRunner.Run(() =>
+        {
+            using var app = BasicDemo.Launch();
+            using var automation = new UIA3Automation();
+            var window = app.GetMainWindow(automation, TimeSpan.FromSeconds(10));
+            window.Should().NotBeNull("the Basic demo window should appear after launch");
+
+            try
+            {
+                Resize(window!, isWide ? WideWindow : NarrowWindow);
+                PlaceCaretInRound(window!);
+                Keyboard.Type(VirtualKeyShort.F1);
+                var panel = WaitForPanel(window!);
+                panel.Should().NotBeNull("F1 on a symbol should show the docs panel");
+
+                test(window!, panel!);
+            }
+            finally
+            {
+                app.Close();
+            }
+        });
+    }
+
+    private static void CloseDocs(Window window, AutomationElement panel)
+    {
+        window.SetForeground();
+        panel.FindFirstDescendant(cf => cf.ByName("✕"))!.AsButton().Click();
+        WaitUntil(() => FindPanel(window) is null).Should().BeTrue("the close button should hide the docs");
+    }
+
+    private static void DragSplitter(
+        Window window,
+        AutomationElement panel,
+        Func<System.Drawing.Point, System.Drawing.Point> getEnd)
+    {
+        var docs = panel.BoundingRectangle;
+        var editor = FindEditor(window).BoundingRectangle;
+        var isBeside = docs.Left >= editor.Right;
+        var start = isBeside
+            ? new System.Drawing.Point((editor.Right + docs.Left) / 2, (editor.Top + editor.Bottom) / 2)
+            : new System.Drawing.Point((editor.Left + editor.Right) / 2, (editor.Bottom + docs.Top) / 2);
+
+        window.SetForeground();
+        Mouse.Drag(start, getEnd(start), MouseButton.Left);
+    }
+
     /// <summary>The panel's average brightness; text is sparse enough that the background dominates.</summary>
     private static float BrightnessOf(AutomationElement element)
     {
@@ -431,10 +605,13 @@ public class UT_BasicDemoDocsPanel
     // The docs' place depends on the width in logical pixels, so the size here is too.
     private static void Resize(Window window, System.Drawing.Size logicalSize)
     {
-        var scale = GetDpiForWindow(window.Properties.NativeWindowHandle.Value) / 96.0;
+        var scale = ScaleOf(window);
         window.Patterns.Transform.Pattern.Resize(logicalSize.Width * scale, logicalSize.Height * scale);
         Thread.Sleep(300);
     }
+
+    private static double ScaleOf(Window window) =>
+        GetDpiForWindow(window.Properties.NativeWindowHandle.Value) / 96.0;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr window);
