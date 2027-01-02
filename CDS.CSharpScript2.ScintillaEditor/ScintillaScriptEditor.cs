@@ -192,6 +192,22 @@ public partial class ScintillaScriptEditor : UserControl, Editors.IScriptEditor
         }
     }
 
+    // ── Word wrap ────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Gets or sets whether lines too long for the editor continue on the next row. When
+    /// <see langword="false"/>, they run past the edge and the editor scrolls sideways. The script
+    /// text is the same either way. The default is <see langword="true"/>.
+    /// </summary>
+    [Category(CDSCategory)]
+    [Description("True to wrap long lines, false to scroll sideways.")]
+    [DefaultValue(true)]
+    public bool WordWrap
+    {
+        get => scintilla.WrapMode != ScintillaNET.WrapMode.None;
+        set => scintilla.WrapMode = value ? ScintillaNET.WrapMode.Word : ScintillaNET.WrapMode.None;
+    }
+
     // ── Construction ─────────────────────────────────────────────────────────
 
     /// <summary>
@@ -277,6 +293,18 @@ public partial class ScintillaScriptEditor : UserControl, Editors.IScriptEditor
 
         // Scroll width follows the longest line automatically.
         scintilla.ScrollWidthTracking = true;
+
+        WordWrap = true;
+
+        // Wrapped rows line up with the start of their line, so the script's indentation stays readable.
+        scintilla.WrapIndentMode = ScintillaNET.WrapIndentMode.Same;
+
+        // Home and End go to the ends of the row the caret is on, as in Visual Studio. By default
+        // Scintilla goes to the ends of the whole line, which can be several rows away.
+        scintilla.AssignCmdKey(Keys.Home, ScintillaNET.Command.VcHomeWrap);
+        scintilla.AssignCmdKey(Keys.Shift | Keys.Home, ScintillaNET.Command.VcHomeWrapExtend);
+        scintilla.AssignCmdKey(Keys.End, ScintillaNET.Command.LineEndWrap);
+        scintilla.AssignCmdKey(Keys.Shift | Keys.End, ScintillaNET.Command.LineEndWrapExtend);
 
         // Tab and indent settings — 4 spaces, no tab characters.
         scintilla.TabWidth = 4;

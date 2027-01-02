@@ -37,6 +37,7 @@ namespace CDS.CSharpScript2.WinForms.Sample.Demos.BasicDemo
             this.rbThemeLight = new System.Windows.Forms.RadioButton();
             this.rbThemeDark = new System.Windows.Forms.RadioButton();
             this.rbThemeSystem = new System.Windows.Forms.RadioButton();
+            this.chkWordWrap = new System.Windows.Forms.CheckBox();
             this.groupBoxTheme.SuspendLayout();
             this.SuspendLayout();
             // 
@@ -47,7 +48,7 @@ namespace CDS.CSharpScript2.WinForms.Sample.Demos.BasicDemo
             | System.Windows.Forms.AnchorStyles.Right)));
             this.scriptPanel.Location = new System.Drawing.Point(13, 48);
             this.scriptPanel.Name = "scriptPanel";
-            this.scriptPanel.Size = new System.Drawing.Size(513, 334);
+            this.scriptPanel.Size = new System.Drawing.Size(596, 334);
             this.scriptPanel.TabIndex = 2;
             // 
             // btnCompile
@@ -135,11 +136,25 @@ namespace CDS.CSharpScript2.WinForms.Sample.Demos.BasicDemo
             this.rbThemeSystem.UseVisualStyleBackColor = true;
             this.rbThemeSystem.CheckedChanged += new System.EventHandler(this.rbThemeSystem_CheckedChanged);
             // 
+            // chkWordWrap
+            // 
+            this.chkWordWrap.AutoSize = true;
+            this.chkWordWrap.Checked = true;
+            this.chkWordWrap.CheckState = System.Windows.Forms.CheckState.Checked;
+            this.chkWordWrap.Location = new System.Drawing.Point(532, 16);
+            this.chkWordWrap.Name = "chkWordWrap";
+            this.chkWordWrap.Size = new System.Drawing.Size(78, 17);
+            this.chkWordWrap.TabIndex = 12;
+            this.chkWordWrap.Text = "Word wrap";
+            this.chkWordWrap.UseVisualStyleBackColor = true;
+            this.chkWordWrap.CheckedChanged += new System.EventHandler(this.chkWordWrap_CheckedChanged);
+            // 
             // FormBasicDemo
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(537, 403);
+            this.ClientSize = new System.Drawing.Size(620, 403);
+            this.Controls.Add(this.chkWordWrap);
             this.Controls.Add(this.groupBoxTheme);
             this.Controls.Add(this.btnCollapseAllFolds);
             this.Controls.Add(this.btnExpandAllFolds);
@@ -165,5 +180,6 @@ namespace CDS.CSharpScript2.WinForms.Sample.Demos.BasicDemo
         private RadioButton rbThemeLight;
         private RadioButton rbThemeDark;
         private RadioButton rbThemeSystem;
+        private CheckBox chkWordWrap;
     }
 }

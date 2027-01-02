@@ -118,6 +118,28 @@ public partial class ScriptEditorPanel : UserControl
         }
     }
 
+    /// <summary>
+    /// Gets or sets whether the editor and the output panel wrap long lines. When
+    /// <see langword="false"/>, they scroll sideways. The default is <see langword="true"/>.
+    /// </summary>
+    /// <remarks>
+    /// To wrap only one of them, set <see cref="ScintillaScriptEditor.WordWrap"/> on
+    /// <see cref="Editor"/> or <see cref="RTFOutputPanel.WordWrap"/> on <see cref="Output"/>. This
+    /// property then returns the editor's value. The documentation panel always wraps.
+    /// </remarks>
+    [Category("CDS")]
+    [Description("True to wrap long lines in the editor and the output, false to scroll sideways.")]
+    [DefaultValue(true)]
+    public bool WordWrap
+    {
+        get => scintillaScriptEditor.WordWrap;
+        set
+        {
+            scintillaScriptEditor.WordWrap = value;
+            outputPanel.WordWrap = value;
+        }
+    }
+
     private bool HasRoomForDocsBeside => ClientSize.Width >= ToDevice(MinWidthForDocsBeside);
 
     private float ToDevice(float logicalPixels) => logicalPixels * DeviceDpi / 96f;

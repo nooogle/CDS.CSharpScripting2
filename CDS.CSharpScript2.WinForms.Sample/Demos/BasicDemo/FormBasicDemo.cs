@@ -80,7 +80,14 @@ public partial class FormBasicDemo : Form
         scriptPanel.Theme = theme;
         BackColor = theme.Background;
         groupBoxTheme.ForeColor = theme.Foreground;
+        chkWordWrap.ForeColor = theme.Foreground;
     }
+
+    /// <summary>
+    /// Turns word wrap on or off in the script editor and the output panel.
+    /// </summary>
+    private void chkWordWrap_CheckedChanged(object sender, EventArgs e) =>
+        scriptPanel.WordWrap = chkWordWrap.Checked;
 
     /// <summary>
     /// Starts following the OS theme, applying it immediately and again on every live OS toggle.

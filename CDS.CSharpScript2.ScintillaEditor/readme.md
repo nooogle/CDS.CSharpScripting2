@@ -15,6 +15,7 @@ and full Roslyn IntelliSense.
 - **Signature help (call tips)** — parameter info as you type method calls.
 - **Hover tooltips** — type and XML-doc info on mouse hover.
 - **Error indicators** — squiggles and a live diagnostic list tied to the Roslyn compiler.
+- **Word wrap** — on by default; set `WordWrap` to `false` to scroll sideways instead.
 - **Code folding** — fold and unfold regions; save and restore the folded state.
 - **Find/Replace** — built-in find and replace dialog.
 - **Documentation panel** — companion `DocsPanel` showing full XML docs for the symbol at the caret (F1).
@@ -66,6 +67,15 @@ separate from the standard WinForms `Control` surface.
 | `Manager` | The underlying `EditorManager`, for hosts that need the analysis results directly (for example the syntax tree). |
 | `ScriptChanged` | Event raised when the user modifies the script text. |
 | `DiagnosticsUpdated` | Event raised when the live-analysis diagnostic set changes. |
+
+## Word wrap
+
+Long lines wrap by default. Set `WordWrap` to `false` to scroll sideways instead. It is a property of
+`ScintillaScriptEditor` and `RTFOutputPanel`, and of `ScriptEditorPanel`, which sets both:
+
+```csharp
+editor.WordWrap = false;
+```
 
 ## Documentation panel (F1)
 

@@ -10,6 +10,7 @@ Your users write C# scripts with completion and live error checking, and your ap
 - **Hover info** for symbols and errors
 - **Live errors and warnings**, underlined as you type
 - **Syntax highlighting** that follows your app's light or dark theme
+- **Word wrap**, which you can turn off
 - **Documentation panel** showing the full docs for whatever is at the caret (F1)
 
 ![Code completion showing an entry's description](https://raw.githubusercontent.com/nooogle/CDS.CSharpScripting2/master/docs/images/avalonia-completion.png)
@@ -242,6 +243,7 @@ Ctrl+Space to switch input sources (System Settings > Keyboard > Keyboard Shortc
 | `DiagnosticsUpdated` | Raised after the user pauses typing, with the current errors and warnings. |
 | `HasErrors`, `CurrentDiagnostics` | The same results, to read at any time. |
 | `ColorTheme` | Set to `EditorTheme.Light` or `EditorTheme.Dark` to stop following the app's theme. |
+| `WordWrap` | Whether long lines wrap. `True` by default; set it to `False` to scroll sideways instead. |
 | `Dispose()` | Releases compiler resources. Call it when the window closes. |
 
 ## Sample app

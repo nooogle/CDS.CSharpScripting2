@@ -41,6 +41,19 @@ public partial class RTFOutputPanel : UserControl, IOutputPanel
     }
 
     /// <summary>
+    /// Gets or sets whether lines too long for the panel continue on the next row. When
+    /// <see langword="false"/>, the panel scrolls sideways. The default is <see langword="true"/>.
+    /// </summary>
+    [Category(CDSCategory)]
+    [Description("True to wrap long lines, false to scroll sideways.")]
+    [DefaultValue(true)]
+    public bool WordWrap
+    {
+        get => richTextBox.WordWrap;
+        set => richTextBox.WordWrap = value;
+    }
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="RTFOutputPanel"/> class.
     /// </summary>
     public RTFOutputPanel()
