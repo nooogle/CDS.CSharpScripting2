@@ -253,7 +253,10 @@ internal sealed class DocTextBox : RichTextBox
                 {
                     if (link.Contains(notification.Start))
                     {
-                        DocLinkClicked?.Invoke(this, link.Target);
+                        // Following the link replaces the text, and Rich Edit is still using the link's
+                        // range: doing it now makes the Invoke call fail.
+                        var target = link.Target;
+                        BeginInvoke(() => DocLinkClicked?.Invoke(this, target));
                         break;
                     }
                 }
