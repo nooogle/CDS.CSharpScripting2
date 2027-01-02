@@ -56,7 +56,7 @@ public partial class ScriptEditorPanel : UserControl
         // DocsPanel never shows or hides itself. Here it stays hidden
         // until the user asks for help (F1 in the editor) and is hidden again when they close it.
         docsPanel.Editor = scintillaScriptEditor;
-        docsPanel.ShowRequested += (_, _) => docsPanel.Visible = true;
+        docsPanel.ShowRequested += (_, _) => ShowDocs();
         docsPanel.CloseRequested += (_, _) => docsPanel.Visible = false;
         docsPanel.VisibleChanged += (_, _) => UpdateDocsLayout();
         Resize += (_, _) => UpdateDocsLayout();
@@ -124,6 +124,14 @@ public partial class ScriptEditorPanel : UserControl
 
     private float ToLogical(float devicePixels) => devicePixels * 96f / DeviceDpi;
 
+    private void ShowDocs()
+    {
+        docsPanel.Visible = true;
+
+        // Docs below the script halve its height, which can hide the very line they are about.
+        scintillaScriptEditor.ScrollCaretIntoView();
+    }
+
     /// <summary>
     /// Puts the docs to the right of the editor and output, or between them if the control is narrow,
     /// and gives their space back while they are hidden.
@@ -187,7 +195,9 @@ public partial class ScriptEditorPanel : UserControl
 
         if (HasRoomForDocsBeside)
         {
-            _docsWidth = LimitDocsWidth(ToLogical(tableLayoutPanel.Width - mouse.X));
+            // A right-to-left host mirrors the columns, which puts the docs on the left.
+            var isMirrored = tableLayoutPanel.RightToLeft == RightToLeft.Yes;
+            _docsWidth = LimitDocsWidth(ToLogical(isMirrored ? mouse.X : tableLayoutPanel.Width - mouse.X));
         }
         else
         {

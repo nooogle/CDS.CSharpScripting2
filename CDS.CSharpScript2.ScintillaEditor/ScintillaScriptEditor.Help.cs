@@ -38,6 +38,17 @@ public partial class ScintillaScriptEditor
     /// <summary>The font the editor draws code in, so views beside it can match it.</summary>
     internal string CodeFontName => scintilla.Styles[ScintillaNET.Style.Default].Font;
 
+    /// <summary>
+    /// Scrolls just enough to show the caret, for a host that has made the editor smaller.
+    /// </summary>
+    internal void ScrollCaretIntoView()
+    {
+        if (CanAccessEditor)
+        {
+            scintilla.ScrollCaret();
+        }
+    }
+
     /// <summary>Gives keyboard focus to the text area, so a view that closes can hand focus back.</summary>
     internal void FocusTextArea()
     {
