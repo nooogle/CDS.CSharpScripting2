@@ -11,15 +11,19 @@ namespace UITests;
 
 /// <summary>
 /// Drives the Sample app's Basic demo out-of-process to verify the F1 docs panel: it stays hidden
-/// until F1, then shows the page for the symbol at the caret in the column beside the editor.
+/// until F1, then shows the page for the symbol at the caret beside the editor, or below it if the
+/// window is narrow.
 /// </summary>
 [TestClass]
 public class UT_BasicDemoDocsPanel
 {
     private const string Script = "var shown = Math.Round(2.5, 0); var root = Math.Sqrt(4);";
 
+    private static readonly System.Drawing.Size WideWindow = new(1000, 600);
+    private static readonly System.Drawing.Size NarrowWindow = new(560, 600);
+
     [TestMethod]
-    public void F1_OnMethodCall_ShowsDocsPanelBesideTheEditor()
+    public void F1_WideWindow_ShowsDocsPanelBesideTheEditor()
     {
         StaThreadRunner.Run(() =>
         {
@@ -30,6 +34,7 @@ public class UT_BasicDemoDocsPanel
 
             try
             {
+                Resize(window!, WideWindow);
                 FindPanel(window!).Should().BeNull("the docs panel is hidden until the user asks for it");
 
                 PlaceCaretInRound(window!);
@@ -46,6 +51,80 @@ public class UT_BasicDemoDocsPanel
                 var text = WaitForText(panel, "Math.Round");
                 text.Should().Contain("Math.Round");
                 text.Should().Contain("OVERLOADS");
+            }
+            finally
+            {
+                app.Close();
+            }
+        });
+    }
+
+    [TestMethod]
+    public void F1_NarrowWindow_ShowsDocsPanelBelowTheEditor()
+    {
+        StaThreadRunner.Run(() =>
+        {
+            using var app = BasicDemo.Launch();
+            using var automation = new UIA3Automation();
+            var window = app.GetMainWindow(automation, TimeSpan.FromSeconds(10));
+            window.Should().NotBeNull("the Basic demo window should appear after launch");
+
+            try
+            {
+                Resize(window!, NarrowWindow);
+                PlaceCaretInRound(window!);
+                Keyboard.Type(VirtualKeyShort.F1);
+                var panel = WaitForPanel(window!);
+                panel.Should().NotBeNull("F1 on a symbol should show the docs panel");
+
+                var editor = FindEditor(window!);
+                var output = window!.FindFirstDescendant(cf => cf.ByAutomationId("outputPanel"))!;
+                panel!.BoundingRectangle.Top.Should().BeGreaterThanOrEqualTo(editor.BoundingRectangle.Bottom);
+                panel.BoundingRectangle.Bottom.Should().BeLessThanOrEqualTo(output.BoundingRectangle.Top);
+                panel.BoundingRectangle.Width.Should().Be(editor.BoundingRectangle.Width);
+            }
+            finally
+            {
+                app.Close();
+            }
+        });
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void SplitterDragged_ResizesTheDocsPanel(bool isWide)
+    {
+        StaThreadRunner.Run(() =>
+        {
+            using var app = BasicDemo.Launch();
+            using var automation = new UIA3Automation();
+            var window = app.GetMainWindow(automation, TimeSpan.FromSeconds(10));
+            window.Should().NotBeNull("the Basic demo window should appear after launch");
+
+            try
+            {
+                Resize(window!, isWide ? WideWindow : NarrowWindow);
+                PlaceCaretInRound(window!);
+                Keyboard.Type(VirtualKeyShort.F1);
+                var panel = WaitForPanel(window!);
+                panel.Should().NotBeNull("F1 on a symbol should show the docs panel");
+
+                var before = panel!.BoundingRectangle;
+                var editor = FindEditor(window!).BoundingRectangle;
+                var start = isWide
+                    ? new System.Drawing.Point((editor.Right + before.Left) / 2, (editor.Top + editor.Bottom) / 2)
+                    : new System.Drawing.Point((editor.Left + editor.Right) / 2, (editor.Bottom + before.Top) / 2);
+                var end = new System.Drawing.Point(start.X - (isWide ? 40 : 0), start.Y - (isWide ? 0 : 30));
+                Mouse.Drag(start, end, MouseButton.Left);
+
+                WaitUntil(() => Grew()).Should().BeTrue("dragging the splitter towards the editor gives the docs more room");
+
+                bool Grew()
+                {
+                    var now = panel.BoundingRectangle;
+                    return isWide ? now.Width >= before.Width + 30 : now.Height >= before.Height + 20;
+                }
             }
             finally
             {
@@ -345,6 +424,20 @@ public class UT_BasicDemoDocsPanel
             (int)(rectangle.Left + rectangle.Width / 2),
             (int)(rectangle.Top + rectangle.Height / 2)));
     }
+
+    private static AutomationElement FindEditor(Window window) =>
+        window.FindFirstDescendant(cf => cf.ByAutomationId("scintillaScriptEditor"))!;
+
+    // The docs' place depends on the width in logical pixels, so the size here is too.
+    private static void Resize(Window window, System.Drawing.Size logicalSize)
+    {
+        var scale = GetDpiForWindow(window.Properties.NativeWindowHandle.Value) / 96.0;
+        window.Patterns.Transform.Pattern.Resize(logicalSize.Width * scale, logicalSize.Height * scale);
+        Thread.Sleep(300);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr window);
 
     private static void PlaceCaretInRound(Window window)
     {

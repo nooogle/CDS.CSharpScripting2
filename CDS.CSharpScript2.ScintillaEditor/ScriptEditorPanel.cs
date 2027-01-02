@@ -5,8 +5,9 @@ namespace CDS.CSharpScript2.ScintillaEditor;
 
 /// <summary>
 /// A ready-made scripting surface: a <see cref="ScintillaScriptEditor"/> above an
-/// <see cref="RTFOutputPanel"/>, with a <see cref="DocsPanel"/> in a column to their right that
-/// appears when the user presses F1 in the editor and goes away when they close it.
+/// <see cref="RTFOutputPanel"/>, with a <see cref="DocsPanel"/> that appears when the user presses F1
+/// in the editor and goes away when they close it. It opens to the right of both if there is room, and
+/// otherwise between them, with a splitter to resize it.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -25,9 +26,25 @@ namespace CDS.CSharpScript2.ScintillaEditor;
 [Description("A C# script editor with an output panel and an F1 documentation panel.")]
 public partial class ScriptEditorPanel : UserControl
 {
-    // The docs column's preferred width in logical pixels; it is capped at half the control so the
-    // editor and output keep a usable width when the control is small.
-    private const int PreferredDocsWidth = 300;
+    // Widths are in logical pixels. With less room than MinWidthForDocsBeside, docs beside the script
+    // would leave both too narrow to read.
+    private const int MinWidthForDocsBeside = 700;
+    private const int MinScriptWidth = 300;
+    private const int MinDocsWidth = 200;
+    private const int SplitterSize = 6;
+
+    // The share of the height that the editor has while the docs are not below it. The output has the rest.
+    private const float ScriptHeightPercent = 200f / 3;
+    private const float MinDocsShare = 0.2f;
+    private const float MaxDocsShare = 0.8f;
+
+    private const int SplitterIndex = 1;
+    private const int DocsIndex = 2;
+
+    private float _docsWidth = 300;
+
+    // How much of the editor's height the docs take when they are below it.
+    private float _docsShare = 0.5f;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ScriptEditorPanel"/> class.
@@ -36,13 +53,13 @@ public partial class ScriptEditorPanel : UserControl
     {
         InitializeComponent();
 
-        // DocsPanel never shows or hides itself. Here it occupies a fixed column that stays hidden
+        // DocsPanel never shows or hides itself. Here it stays hidden
         // until the user asks for help (F1 in the editor) and is hidden again when they close it.
         docsPanel.Editor = scintillaScriptEditor;
         docsPanel.ShowRequested += (_, _) => docsPanel.Visible = true;
         docsPanel.CloseRequested += (_, _) => docsPanel.Visible = false;
-        docsPanel.VisibleChanged += (_, _) => UpdateDocsColumn();
-        Resize += (_, _) => UpdateDocsColumn();
+        docsPanel.VisibleChanged += (_, _) => UpdateDocsLayout();
+        Resize += (_, _) => UpdateDocsLayout();
     }
 
     /// <summary>
@@ -101,16 +118,81 @@ public partial class ScriptEditorPanel : UserControl
         }
     }
 
-    /// <summary>
-    /// Sizes the docs column: nothing while the panel is hidden, otherwise its preferred width, but
-    /// never more than half the control.
-    /// </summary>
-    private void UpdateDocsColumn()
-    {
-        var column = tableLayoutPanel.ColumnStyles[1];
-        var preferred = (int)Math.Round(PreferredDocsWidth * DeviceDpi / 96.0);
+    private bool HasRoomForDocsBeside => ClientSize.Width >= ToDevice(MinWidthForDocsBeside);
 
+    private float ToDevice(float logicalPixels) => logicalPixels * DeviceDpi / 96f;
+
+    private float ToLogical(float devicePixels) => devicePixels * 96f / DeviceDpi;
+
+    /// <summary>
+    /// Puts the docs to the right of the editor and output, or between them if the control is narrow,
+    /// and gives their space back while they are hidden.
+    /// </summary>
+    private void UpdateDocsLayout()
+    {
+        var isShown = docsPanel.Visible;
+        var isBeside = isShown && HasRoomForDocsBeside;
+        var isBelow = isShown && !isBeside;
+
+        tableLayoutPanel.SuspendLayout();
+
+        SetAbsolute(tableLayoutPanel.ColumnStyles[SplitterIndex], isBeside ? ToDevice(SplitterSize) : 0);
+        SetAbsolute(tableLayoutPanel.ColumnStyles[DocsIndex], isBeside ? ToDevice(LimitDocsWidth(_docsWidth)) : 0);
+
+        var docsPercent = isBelow ? ScriptHeightPercent * _docsShare : 0;
+        tableLayoutPanel.RowStyles[0].Height = ScriptHeightPercent - docsPercent;
+        tableLayoutPanel.RowStyles[SplitterIndex].Height = isBelow ? ToDevice(SplitterSize) : 0;
+        tableLayoutPanel.RowStyles[DocsIndex].SizeType = isBelow ? SizeType.Percent : SizeType.Absolute;
+        tableLayoutPanel.RowStyles[DocsIndex].Height = docsPercent;
+
+        // Left where they are while hidden, as they take no space there.
+        if (isShown)
+        {
+            Place(docsSplitter, SplitterIndex, isBeside);
+            Place(docsPanel, DocsIndex, isBeside);
+            docsSplitter.Cursor = isBeside ? Cursors.VSplit : Cursors.HSplit;
+        }
+
+        docsSplitter.Visible = isShown;
+        tableLayoutPanel.ResumeLayout();
+    }
+
+    private static void SetAbsolute(ColumnStyle column, float width)
+    {
         column.SizeType = SizeType.Absolute;
-        column.Width = docsPanel.Visible ? Math.Min(preferred, ClientSize.Width / 2) : 0;
+        column.Width = width;
+    }
+
+    private void Place(Control control, int index, bool isBeside)
+    {
+        tableLayoutPanel.SetRowSpan(control, isBeside ? tableLayoutPanel.RowCount : 1);
+        tableLayoutPanel.SetCellPosition(
+            control,
+            isBeside ? new TableLayoutPanelCellPosition(index, 0) : new TableLayoutPanelCellPosition(0, index));
+    }
+
+    // The minimum wins if the control is too small for both.
+    private float LimitDocsWidth(float width) =>
+        Math.Max(MinDocsWidth, Math.Min(width, ToLogical(tableLayoutPanel.Width) - MinScriptWidth));
+
+    private void DocsSplitter_MouseMove(object? sender, MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left) { return; }
+
+        var mouse = tableLayoutPanel.PointToClient(docsSplitter.PointToScreen(e.Location));
+
+        if (HasRoomForDocsBeside)
+        {
+            _docsWidth = LimitDocsWidth(ToLogical(tableLayoutPanel.Width - mouse.X));
+        }
+        else
+        {
+            float height = docsPanel.Bottom - scintillaScriptEditor.Top;
+            if (height <= 0) { return; }
+
+            _docsShare = Math.Max(MinDocsShare, Math.Min((docsPanel.Bottom - mouse.Y) / height, MaxDocsShare));
+        }
+
+        UpdateDocsLayout();
     }
 }

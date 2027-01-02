@@ -98,8 +98,9 @@ project for a full working example.
 ## Ready-made panel (`ScriptEditorPanel`)
 
 `ScriptEditorPanel` is the three controls above already wired together: the editor on top, the
-output panel below it, and the documentation panel in a column to the right that appears on F1 and
-goes away when closed. For most hosts it is the quickest way in:
+output panel below it, and the documentation panel, which appears on F1 and goes away when closed. It
+opens to the right if the control is at least 700 pixels wide (at 96 dpi), and otherwise between the
+editor and the output, with a splitter to resize it. For most hosts it is the quickest way in:
 
 ```csharp
 var panel = new ScriptEditorPanel { Dock = DockStyle.Fill };
