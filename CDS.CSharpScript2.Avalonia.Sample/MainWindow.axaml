@@ -16,6 +16,8 @@
       <MenuItem Header="_View">
         <!-- Display-only gesture: the editor handles F1 itself; on a Mac F1 needs the fn key. -->
         <MenuItem Header="_Docs" InputGesture="F1" Click="OnDocsClick" />
+        <MenuItem x:Name="WordWrapItem" Header="_Word wrap" ToggleType="CheckBox" IsChecked="True"
+                  Click="OnWordWrapClick" />
         <MenuItem Header="_Theme">
           <MenuItem x:Name="ThemeSystemItem" Header="_System" ToggleType="Radio" GroupName="Theme"
                     IsChecked="True" Click="OnThemeSystemClick" />
@@ -51,7 +53,7 @@
             <TextBox x:Name="OutputBox"
                      IsReadOnly="True"
                      AcceptsReturn="True"
-                     TextWrapping="NoWrap"
+                     TextWrapping="Wrap"
                      BorderThickness="0"
                      FontFamily="Cascadia Mono, Menlo, Consolas, monospace" />
           </TabItem>

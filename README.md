@@ -190,6 +190,7 @@ The [Avalonia editor readme](CDS.CSharpScript2.AvaloniaEditor/readme.md) covers 
 - Find/Replace
 - A `DocsPanel` companion control: F1 shows the full XML documentation for the symbol at the caret (see the [editor readme](CDS.CSharpScript2.ScintillaEditor/readme.md))
 - Code folding with save/restore of the folded state
+- Word wrap, on by default, with a `WordWrap` property to turn it off
 - A ready-made `ScriptEditorPanel` that combines the editor, an output panel and the docs panel
 
 Add the control to a form and wire up an environment:

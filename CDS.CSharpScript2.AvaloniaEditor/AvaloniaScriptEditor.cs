@@ -49,6 +49,12 @@ public partial class AvaloniaScriptEditor : UserControl, IScriptEditor
             editor => editor.Environment,
             (editor, value) => editor.SetFromProperty(() => editor.Environment = value));
 
+    /// <summary>
+    /// Identifies the <see cref="WordWrap"/> property.
+    /// </summary>
+    public static readonly StyledProperty<bool> WordWrapProperty =
+        AvaloniaProperty.Register<AvaloniaScriptEditor, bool>(nameof(WordWrap), defaultValue: true);
+
     private const string ToolTipBorderThicknessKey = "ToolTipBorderThemeThickness";
 
     private static readonly Uri s_editThemeUri = new("avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml");
@@ -107,6 +113,7 @@ public partial class AvaloniaScriptEditor : UserControl, IScriptEditor
             ShowLineNumbers = true,
             FontFamily = new FontFamily("Cascadia Code, Cascadia Mono, Menlo, Consolas, monospace"),
             FontSize = 14,
+            [!TextEditor.WordWrapProperty] = this[!WordWrapProperty],
         };
 
         _textEditor.Options.ConvertTabsToSpaces = true;
@@ -334,6 +341,19 @@ public partial class AvaloniaScriptEditor : UserControl, IScriptEditor
             // The environment was replaced meanwhile, so compile again with the new one. If the
             // editor was disposed instead, the check at the top of the loop throws.
         }
+    }
+
+    // ── Word wrap ────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Gets or sets whether lines too long for the editor continue on the next row. When
+    /// <see langword="false"/>, they run past the edge and the editor scrolls sideways. The script
+    /// text is the same either way. The default is <see langword="true"/>.
+    /// </summary>
+    public bool WordWrap
+    {
+        get => GetValue(WordWrapProperty);
+        set => SetValue(WordWrapProperty, value);
     }
 
     // ── Theming ──────────────────────────────────────────────────────────────

@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Styling;
 using CDS.CSharpScript2.Editors;
 using Microsoft.CodeAnalysis;
@@ -141,6 +142,12 @@ public partial class MainWindow : Window
     {
         // The same as pressing F1 in the editor.
         ScriptEditor.RequestHelp();
+    }
+
+    private void OnWordWrapClick(object? sender, RoutedEventArgs e)
+    {
+        ScriptEditor.WordWrap = WordWrapItem.IsChecked;
+        OutputBox.TextWrapping = WordWrapItem.IsChecked ? TextWrapping.Wrap : TextWrapping.NoWrap;
     }
 
     private void OnThemeSystemClick(object? sender, RoutedEventArgs e)
